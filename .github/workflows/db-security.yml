@@ -46,7 +46,11 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposals/fc007a_least_privilege.sql
       - name: Apply FC-008E study-history migration to disposable PostgreSQL only
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202611280001_fc008e_study_history_devices.sql
+      - name: Apply FC-009C additive public-deck RPC migration to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202612010001_fc009c_public_deck_rpc.sql
       - name: Check existing RLS policies, permissions, triggers and account isolation
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/security-regression.sql
       - name: Check study-history device isolation and permissions
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/study-history-sync.sql
+      - name: Check exact-slug public-deck RPC privacy contract
+        run: psql -X -v ON_ERROR_STOP=1 -f test/db/public-deck-rpc.sql

@@ -12,6 +12,8 @@ const regressions = read('test/db/security-regression.sql');
 const workflow = read('.github/workflows/db-security.yml');
 const studyMigration = read('supabase/migrations/202611280001_fc008e_study_history_devices.sql');
 const studyTests = read('test/db/study-history-sync.sql');
+const publicDeckMigration = read('supabase/migrations/202612010001_fc009c_public_deck_rpc.sql');
+const publicDeckTests = read('test/db/public-deck-rpc.sql');
 
 test('hardening SQL is explicitly marked review-only and narrowly scoped', () => {
   assert.match(proposal, /REVIEW ONLY/);
@@ -24,7 +26,7 @@ test('hardening SQL is explicitly marked review-only and narrowly scoped', () =>
 });
 
 test('disposable database harness does not reference production credentials or host', () => {
-  for (const text of [proposal, fixture, regressions, workflow, studyMigration, studyTests]) {
+  for (const text of [proposal, fixture, regressions, workflow, studyMigration, studyTests, publicDeckMigration, publicDeckTests]) {
     assert.doesNotMatch(text, /csdnqwricljioxrcwmwj|supabase\.co|service_role\b|eyJhbGci|password=.*(?:real|prod)/i);
   }
   assert.match(workflow, /postgres:17/);
@@ -72,4 +74,28 @@ test('FC-008E SQL regression checks anon denial and two-account device isolation
   assert.match(studyTests, /A forged B ownership/);
   assert.match(studyTests, /A updated B device history/);
   assert.match(studyTests, /B history was changed by A/);
+});
+
+
+test('FC-009C public-deck RPC is additive, exact-slug, read-only and narrowly granted', () => {
+  assert.match(publicDeckMigration, /CREATE OR REPLACE FUNCTION public\.get_public_deck\(p_slug text\)/i);
+  assert.match(publicDeckMigration, /RETURNS jsonb[\s\S]*LANGUAGE sql[\s\S]*STABLE[\s\S]*SECURITY DEFINER/i);
+  assert.match(publicDeckMigration, /SET search_path = pg_catalog/i);
+  assert.match(publicDeckMigration, /FROM public\.decks AS d[\s\S]*d\.public_slug = p_slug[\s\S]*d\.is_public IS TRUE/i);
+  assert.match(publicDeckMigration, /'name', d\.name[\s\S]*'cards', d\.cards[\s\S]*'created_at', d\.created_at/i);
+  assert.match(publicDeckMigration, /REVOKE ALL ON FUNCTION public\.get_public_deck\(text\)[\s\S]*FROM PUBLIC, anon, authenticated/i);
+  assert.match(publicDeckMigration, /GRANT EXECUTE ON FUNCTION public\.get_public_deck\(text\)[\s\S]*TO anon, authenticated/i);
+  const statements = publicDeckMigration.split('\\n').filter(line => !line.trim().startsWith('--')).join('\\n');
+  assert.doesNotMatch(statements, /\\b(?:DROP|DELETE|UPDATE|INSERT|TRUNCATE|ALTER\\s+TABLE|CREATE\\s+POLICY|DROP\\s+POLICY)\\b/i);
+  assert.doesNotMatch(statements, /\\b(?:GRANT|REVOKE)\\b[^;]*\\bON\\s+TABLE\\b/i);
+});
+
+test('FC-009C SQL regression verifies exact slug, unpublished denial and minimal fields', () => {
+  assert.match(publicDeckTests, /SET ROLE anon/);
+  assert.match(publicDeckTests, /get_public_deck\\('only-test'\\)/);
+  assert.match(publicDeckTests, /get_public_deck\\('notpublic2'\\) IS NOT NULL/);
+  assert.match(publicDeckTests, /get_public_deck\\('missing999'\\) IS NOT NULL/);
+  assert.match(publicDeckTests, /payload \\? 'user_id'/);
+  assert.match(publicDeckTests, /PUBLIC retains default EXECUTE/);
+  assert.match(publicDeckTests, /SECURITY DEFINER with fixed search_path/);
 });

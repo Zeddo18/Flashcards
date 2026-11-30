@@ -63,8 +63,8 @@ INSERT INTO auth.users(id) VALUES
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 INSERT INTO public.decks (id,user_id,name,cards,is_public,public_slug,updated_at) VALUES
  ('aaaaaaaa-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','A private','[]',false,null,'2020-01-01'),
- ('bbbbbbbb-0000-4000-8000-000000000001','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','B private','[]',false,null,'2020-01-01'),
- ('bbbbbbbb-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','B shared','[]',true,'only-test','2020-01-01');
+ ('bbbbbbbb-0000-4000-8000-000000000001','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','B private','[]',false,'notpublic2','2020-01-01'),
+ ('bbbbbbbb-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','B shared','[{"front":"Q","back":"A"}]',true,'only-test','2020-01-01');
 INSERT INTO public.notes (id,user_id,title,md,updated_at) VALUES
  ('aaaaaaaa-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','A note','A','2020-01-01'),
  ('bbbbbbbb-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','B note','B','2020-01-01');
