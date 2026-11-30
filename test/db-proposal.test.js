@@ -85,17 +85,19 @@ test('FC-009C public-deck RPC is additive, exact-slug, read-only and narrowly gr
   assert.match(publicDeckMigration, /'name', d\.name[\s\S]*'cards', d\.cards[\s\S]*'created_at', d\.created_at/i);
   assert.match(publicDeckMigration, /REVOKE ALL ON FUNCTION public\.get_public_deck\(text\)[\s\S]*FROM PUBLIC, anon, authenticated/i);
   assert.match(publicDeckMigration, /GRANT EXECUTE ON FUNCTION public\.get_public_deck\(text\)[\s\S]*TO anon, authenticated/i);
-  const statements = publicDeckMigration.split('\\n').filter(line => !line.trim().startsWith('--')).join('\\n');
-  assert.doesNotMatch(statements, /\\b(?:DROP|DELETE|UPDATE|INSERT|TRUNCATE|ALTER\\s+TABLE|CREATE\\s+POLICY|DROP\\s+POLICY)\\b/i);
-  assert.doesNotMatch(statements, /\\b(?:GRANT|REVOKE)\\b[^;]*\\bON\\s+TABLE\\b/i);
+  assert.match(workflow, /-f supabase\/migrations\/202612010001_fc009c_public_deck_rpc\.sql/);
+  assert.match(workflow, /-f test\/db\/public-deck-rpc\.sql/);
+  const statements = publicDeckMigration.split('\n').filter(line => !line.trim().startsWith('--')).join('\n');
+  assert.doesNotMatch(statements, /\b(?:DROP|DELETE|UPDATE|INSERT|TRUNCATE|ALTER\s+TABLE|CREATE\s+POLICY|DROP\s+POLICY)\b/i);
+  assert.doesNotMatch(statements, /\b(?:GRANT|REVOKE)\b[^;]*\bON\s+TABLE\b/i);
 });
 
 test('FC-009C SQL regression verifies exact slug, unpublished denial and minimal fields', () => {
   assert.match(publicDeckTests, /SET ROLE anon/);
-  assert.match(publicDeckTests, /get_public_deck\\('only-test'\\)/);
-  assert.match(publicDeckTests, /get_public_deck\\('notpublic2'\\) IS NOT NULL/);
-  assert.match(publicDeckTests, /get_public_deck\\('missing999'\\) IS NOT NULL/);
-  assert.match(publicDeckTests, /payload \\? 'user_id'/);
+  assert.match(publicDeckTests, /get_public_deck\('only-test'\)/);
+  assert.match(publicDeckTests, /get_public_deck\('notpublic2'\) IS NOT NULL/);
+  assert.match(publicDeckTests, /get_public_deck\('missing999'\) IS NOT NULL/);
+  assert.match(publicDeckTests, /payload \? 'user_id'/);
   assert.match(publicDeckTests, /PUBLIC retains default EXECUTE/);
   assert.match(publicDeckTests, /SECURITY DEFINER with fixed search_path/);
 });
