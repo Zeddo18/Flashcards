@@ -44,9 +44,10 @@ END $$;
 
 SET ROLE anon;
 DO $$ BEGIN
- IF (SELECT count(*) FROM public.decks) <> 1 THEN
-  RAISE EXCEPTION 'Anonymous user must see only public deck';
- END IF;
+ BEGIN
+  PERFORM count(*) FROM public.decks;
+  RAISE EXCEPTION 'Anonymous user read the base deck table';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  IF (SELECT count(*) FROM public.notes) <> 0 THEN
   RAISE EXCEPTION 'Anonymous user saw private notes';
  END IF;
@@ -56,8 +57,8 @@ RESET ROLE;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 DO $$ BEGIN
- IF (SELECT count(*) FROM public.decks) <> 2 THEN
-  RAISE EXCEPTION 'A must see its private deck plus B public deck, not B private';
+ IF (SELECT count(*) FROM public.decks) <> 1 THEN
+  RAISE EXCEPTION 'A must see only its own deck through the base table';
  END IF;
  IF (SELECT count(*) FROM public.notes) <> 1 THEN
   RAISE EXCEPTION 'A must see only A note';
@@ -127,7 +128,7 @@ SET ROLE authenticated;
 SET request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.decks) <> 2 THEN
-  RAISE EXCEPTION 'B must see B private and public, not A private';
+  RAISE EXCEPTION 'B must see both B-owned decks, not A private';
  END IF;
  IF (SELECT count(*) FROM public.notes) <> 1 THEN
   RAISE EXCEPTION 'B must see only B note';

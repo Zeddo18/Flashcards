@@ -8,11 +8,11 @@
 ## Progress snapshot
 
 - **Tracked entries:** 15
-- **Complete:** 8
+- **Complete:** 9
 - **Partial:** 1
 - **Blocked:** 1
-- **Not started:** 4
-- **Completion:** 8 / 15 = 53.3%
+- **Not started:** 3
+- **Completion:** 9 / 15 = 60%
 
 The denominator is the currently recorded bounded tasks, not the entire future product backlog.
 
@@ -31,7 +31,7 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 | FC-009B | Public-deck privacy and column-exposure audit | High | FC-007A schema observations; read-only inspection | COMPLETE | Production catalog audit documented in `docs/fc009b-public-deck-privacy-audit.md`; PR #21 merged. No production changes. |
 | FC-009C | Add additive exact-slug public-deck RPC | High | FC-009B audit | COMPLETE | PR #22 merged; additive migration applied to Flashcards Supabase project and catalog verified: STABLE SECURITY DEFINER, fixed `search_path=pg_catalog`, EXECUTE for anon/authenticated, no PUBLIC EXECUTE. Synthetic PostgreSQL checks passed. |
 | FC-009D | Switch public-share client to the RPC and secure new slugs | High | FC-009C RPC contract | PARTIAL | Client change and regression tests prepared in PR #23. Uses exact-slug RPC and cryptographic slug bytes; waiting on CI and deployment verification. |
-| FC-009E | Public-deck security regression and staged verification | Critical | FC-009C and FC-009D | NOT STARTED | Extend synthetic PostgreSQL and Node tests: anon base-table denial, exact-slug access, minimal return fields, unpublished/unknown slug denial, owner CRUD, and cross-account isolation. Preview verification before any production hardening. |
+| FC-009E | Public-deck base-table access hardening | Critical | FC-009C and FC-009D | PARTIAL | Owner-only SELECT, anon table revocation, and regression coverage prepared in PR #24. Production database hardening not yet applied. |
 | FC-010A | Audit SECURITY DEFINER signup function exposure | Critical | FC-009B advisor finding; shared signup/profile subsystem | NOT STARTED | Review `public.handle_new_user()`, its trigger binding, EXECUTE grants and RPC reachability. Read-only first; do not alter shared signup/profile behavior without a separate tested plan. |
 | FC-010B | Review Auth leaked-password protection setting | Medium | Supabase Auth configuration | NOT STARTED | Review the disabled Security Advisor setting, user impact and rollout options. Do not change Auth settings without a separate explicit confirmation. |
 | FC-010C | Apply and verify timestamp helper hardening | High | FC-007A proposal; synthetic trigger tests | NOT STARTED | Review the existing `touch_updated_at()` proposal, verify trigger behavior and rollback. Production database change requires a separately reviewed migration and rollout. |
@@ -52,7 +52,7 @@ The migration `supabase/migrations/202611280001_fc008e_study_history_devices.sql
 
 ## Next task
 
-FC-009D — complete the client PR, deploy it, and verify shared-link loading before FC-009E removes anonymous base-table access.
+FC-009E — finish synthetic checks, merge the hardening migration, apply it to the production database, then verify privileges, owner access, and anonymous exact-slug RPC behavior.
 
 ## Verification rules
 

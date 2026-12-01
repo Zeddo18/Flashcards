@@ -64,7 +64,21 @@ BEGIN
   IF public.get_public_deck('missing999') IS NOT NULL THEN
     RAISE EXCEPTION 'Unknown slug did not return null';
   END IF;
-END $$;
+  BEGIN
+    PERFORM count(*) FROM public.decks;
+    RAISE EXCEPTION 'Anonymous role can read the base deck table';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $;
+RESET ROLE;
+
+SET ROLE authenticated;
+SET request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+DO $
+BEGIN
+  IF (SELECT count(*) FROM public.decks) <> 1 THEN
+    RAISE EXCEPTION 'Authenticated user must see only owned decks in base table';
+  END IF;
+END $;
 RESET ROLE;
 
 SET ROLE authenticated;

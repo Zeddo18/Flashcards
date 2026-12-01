@@ -14,6 +14,7 @@ const studyMigration = read('supabase/migrations/202611280001_fc008e_study_histo
 const studyTests = read('test/db/study-history-sync.sql');
 const publicDeckMigration = read('supabase/migrations/202612010001_fc009c_public_deck_rpc.sql');
 const publicDeckTests = read('test/db/public-deck-rpc.sql');
+const publicDeckHardening = read('supabase/migrations/20261201142000_fc009e_public_deck_table_hardening.sql');
 
 test('hardening SQL is explicitly marked review-only and narrowly scoped', () => {
   assert.match(proposal, /REVIEW ONLY/);
@@ -26,7 +27,7 @@ test('hardening SQL is explicitly marked review-only and narrowly scoped', () =>
 });
 
 test('disposable database harness does not reference production credentials or host', () => {
-  for (const text of [proposal, fixture, regressions, workflow, studyMigration, studyTests, publicDeckMigration, publicDeckTests]) {
+  for (const text of [proposal, fixture, regressions, workflow, studyMigration, studyTests, publicDeckMigration, publicDeckTests, publicDeckHardening]) {
     assert.doesNotMatch(text, /csdnqwricljioxrcwmwj|supabase\.co|service_role\b|eyJhbGci|password=.*(?:real|prod)/i);
   }
   assert.match(workflow, /postgres:17/);
@@ -100,4 +101,17 @@ test('FC-009C SQL regression verifies exact slug, unpublished denial and minimal
   assert.match(publicDeckTests, /payload \? 'user_id'/);
   assert.match(publicDeckTests, /PUBLIC retains default EXECUTE/);
   assert.match(publicDeckTests, /SECURITY DEFINER with fixed search_path/);
+});
+
+
+test('FC-009E removes anonymous base-table access and keeps owner-only SELECT', () => {
+  assert.match(publicDeckHardening, /REVOKE ALL PRIVILEGES ON TABLE public\\.decks FROM PUBLIC, anon/i);
+  assert.match(publicDeckHardening, /GRANT SELECT, INSERT, UPDATE, DELETE[\\s\\S]*TO authenticated/i);
+  assert.match(publicDeckHardening, /DROP POLICY IF EXISTS "read own or public"/i);
+  assert.match(publicDeckHardening, /CREATE POLICY "read own"[\\s\\S]*TO authenticated[\\s\\S]*USING \\(user_id = auth\\.uid\\(\\)\\)/i);
+  const statements = publicDeckHardening.split('\\n').filter(line => !line.trim().startsWith('--')).join('\\n');
+  assert.doesNotMatch(statements, /\\b(?:DROP TABLE|TRUNCATE TABLE|DELETE FROM|UPDATE public\\.decks|DROP FUNCTION)\\b/i);
+  assert.match(publicDeckTests, /Anonymous role can read the base deck table/);
+  assert.match(regressions, /anon must have no direct deck-table privileges/);
+  assert.match(regressions, /A must see only its own deck through the base table/);
 });
