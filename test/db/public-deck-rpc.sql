@@ -78,8 +78,8 @@ SET ROLE authenticated;
 SET request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM public.decks) <> 1 THEN
-    RAISE EXCEPTION 'Authenticated user must see only owned decks in base table';
+  IF (SELECT count(*) FROM public.decks) <> 2 THEN
+    RAISE EXCEPTION 'Authenticated user must see only its two owned decks in base table';
   END IF;
   IF public.get_public_deck('only-test')->>'name' <> 'B shared' THEN
     RAISE EXCEPTION 'Authenticated public-link lookup failed for a non-owner';

@@ -52,7 +52,7 @@ test('regression suite checks both user directions, public visibility and timest
   assert.match(regressions, /SET ROLE authenticated/g);
   assert.match(regressions, /A updated B private deck/);
   assert.match(regressions, /A deleted B private note/);
-  assert.match(regressions, /B must see B private and public/);
+  assert.match(regressions, /B must see both B-owned decks, not A private/);
   assert.match(regressions, /Timestamp triggers|timestamp triggers/i);
   assert.match(regressions, /CREATE TRIGGER deck_touch_test/);
 });
