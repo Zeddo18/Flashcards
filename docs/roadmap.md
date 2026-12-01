@@ -43,7 +43,7 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 - Supabase, Vercel, authentication and existing cloud sync are already configured. Do not create replacement projects.
 - Preserve deck/note sync, local browser data, auth sessions, public sharing behavior and PWA caching.
 - Use the existing GitHub Actions Node test suite and disposable PostgreSQL 17 workflow for synthetic regression testing, subject to the account's included Actions allowance and billing settings.
-- No production Supabase migration, grant change, RLS change, Auth setting or data mutation is authorized by this roadmap.
+- Production database changes require a narrowly scoped task, reviewed synthetic tests, explicit authorization, and post-migration verification. Applied migrations and their evidence are recorded in the task ledger; no Auth settings or user data were changed.
 - Vercel production readiness is not proof of live Supabase behavior or browser-level correctness.
 
 ## FC-008E production activation boundary
