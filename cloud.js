@@ -135,16 +135,13 @@
       if (!configured()) throw new Error("Cloud not configured.");
       client = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: false } });
     }
-    const { data, error } = await client
-      .from("decks")
-      .select("name, cards, created_at, public_slug")
-      .eq("public_slug", slug).eq("is_public", true)
-      .maybeSingle();
+    if (typeof slug !== "string" || !slug) throw new Error("Invalid public deck link.");
+    const { data, error } = await client.rpc("get_public_deck", { p_slug: slug });
     if (error) throw error;
     if (!data) return null;
     return {
       name: data.name, cards: data.cards || [],
-      created: new Date(data.created_at).getTime(), slug: data.public_slug
+      created: new Date(data.created_at).getTime(), slug
     };
   }
 
@@ -239,9 +236,14 @@
 
   function makeSlug() {
     const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
-    let s = "";
-    for (let i = 0; i < 10; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
-    return s;
+    if (!globalThis.crypto || typeof globalThis.crypto.getRandomValues !== "function") {
+      throw new Error("Secure random number generation is unavailable in this browser.");
+    }
+    const bytes = new Uint8Array(10);
+    globalThis.crypto.getRandomValues(bytes);
+    let slug = "";
+    for (let i = 0; i < bytes.length; i++) slug += alphabet[bytes[i] & 31];
+    return slug;
   }
   function uuid() {
     if (crypto.randomUUID) return crypto.randomUUID();
