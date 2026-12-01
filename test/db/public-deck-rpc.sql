@@ -1,4 +1,4 @@
--- FC-009C exact-slug public-deck RPC tests.
+-- FC-009C/FC-009E public-deck RPC tests.
 -- Disposable PostgreSQL 17 database only; synthetic rows and accounts.
 \set ON_ERROR_STOP on
 \echo 'Checking exact-slug public-deck RPC contract.'
@@ -29,6 +29,9 @@ BEGIN
       AND p.proconfig @> ARRAY['search_path=pg_catalog']
   ) THEN
     RAISE EXCEPTION 'RPC must be STABLE SECURITY DEFINER with fixed search_path';
+  END IF;
+  IF has_table_privilege('anon','public.decks','SELECT') THEN
+    RAISE EXCEPTION 'Anonymous role retains direct base-table SELECT';
   END IF;
 END $$;
 
@@ -64,6 +67,10 @@ BEGIN
   IF public.get_public_deck('missing999') IS NOT NULL THEN
     RAISE EXCEPTION 'Unknown slug did not return null';
   END IF;
+  BEGIN
+    PERFORM count(*) FROM public.decks;
+    RAISE EXCEPTION 'Anonymous role can read the base deck table';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 RESET ROLE;
 
@@ -71,10 +78,13 @@ SET ROLE authenticated;
 SET request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 DO $$
 BEGIN
+  IF (SELECT count(*) FROM public.decks) <> 2 THEN
+    RAISE EXCEPTION 'Authenticated user must see only its two owned decks in base table';
+  END IF;
   IF public.get_public_deck('only-test')->>'name' <> 'B shared' THEN
     RAISE EXCEPTION 'Authenticated public-link lookup failed for a non-owner';
   END IF;
 END $$;
 RESET ROLE;
 
-\echo 'FC-009C exact-slug public-deck RPC checks PASS.'
+\echo 'FC-009C/FC-009E exact-slug public-deck RPC checks PASS.'
