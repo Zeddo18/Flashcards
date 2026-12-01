@@ -50,6 +50,8 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202612010001_fc009c_public_deck_rpc.sql
       - name: Apply FC-009E public-deck table hardening to disposable PostgreSQL only
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261201142000_fc009e_public_deck_table_hardening.sql
+      - name: Apply FC-010C timestamp helper hardening to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261201143000_fc010c_timestamp_helper_hardening.sql
       - name: Check existing RLS policies, permissions, triggers and account isolation
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/security-regression.sql
       - name: Check study-history device isolation and permissions

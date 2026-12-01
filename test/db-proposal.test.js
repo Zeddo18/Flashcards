@@ -15,6 +15,7 @@ const studyTests = read('test/db/study-history-sync.sql');
 const publicDeckMigration = read('supabase/migrations/202612010001_fc009c_public_deck_rpc.sql');
 const publicDeckTests = read('test/db/public-deck-rpc.sql');
 const publicDeckHardening = read('supabase/migrations/20261201142000_fc009e_public_deck_table_hardening.sql');
+const timestampHardening = read('supabase/migrations/20261201143000_fc010c_timestamp_helper_hardening.sql');
 
 test('hardening SQL is explicitly marked review-only and narrowly scoped', () => {
   assert.match(proposal, /REVIEW ONLY/);
@@ -27,7 +28,7 @@ test('hardening SQL is explicitly marked review-only and narrowly scoped', () =>
 });
 
 test('disposable database harness does not reference production credentials or host', () => {
-  for (const text of [proposal, fixture, regressions, workflow, studyMigration, studyTests, publicDeckMigration, publicDeckTests, publicDeckHardening]) {
+  for (const text of [proposal, fixture, regressions, workflow, studyMigration, studyTests, publicDeckMigration, publicDeckTests, publicDeckHardening, timestampHardening]) {
     assert.doesNotMatch(text, /csdnqwricljioxrcwmwj|supabase\.co|service_role\b|eyJhbGci|password=.*(?:real|prod)/i);
   }
   assert.match(workflow, /postgres:17/);
@@ -116,4 +117,15 @@ test('FC-009E removes anonymous base-table access and keeps owner-only SELECT', 
   assert.match(publicDeckTests, /Anonymous role can read the base deck table/);
   assert.match(regressions, /anon must have no direct deck-table privileges/);
   assert.match(regressions, /A must see only its own deck through the base table/);
+});
+
+
+test('FC-010C restricts direct timestamp helper execution and fixes search_path', () => {
+  assert.ok(timestampHardening.includes('REVOKE EXECUTE ON FUNCTION public.touch_updated_at()'));
+  assert.ok(timestampHardening.includes('FROM PUBLIC, anon, authenticated'));
+  assert.ok(timestampHardening.includes('ALTER FUNCTION public.touch_updated_at()'));
+  assert.ok(timestampHardening.includes('SET search_path TO pg_catalog'));
+  assert.doesNotMatch(timestampHardening, /SECURITY DEFINER|DROP TRIGGER|DROP FUNCTION|DROP TABLE/i);
+  assert.match(regressions, /timestamp function search_path is not fixed/);
+  assert.match(regressions, /Existing timestamp triggers should still work/);
 });
