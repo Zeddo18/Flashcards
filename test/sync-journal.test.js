@@ -116,8 +116,9 @@ test('missing cross-tab locks prevents unsafe network retries',async()=>{
 });
 test('public sharing query and publish APIs are still present and narrowly selected',()=>{
   const fs=require('node:fs'),path=require('node:path'),cloud=fs.readFileSync(path.join(__dirname,'..','cloud.js'),'utf8');
-  assert.match(cloud,/\.select\("name, cards, created_at, public_slug"\)/);
-  assert.match(cloud,/\.eq\("public_slug", slug\)\.eq\("is_public", true\)/);
+  assert.match(cloud,/\.rpc\("get_public_deck", \{ p_slug: slug \}\)/);
+  assert.match(cloud,/globalThis\.crypto\.getRandomValues\(bytes\)/);
+  assert.doesNotMatch(cloud,/\.eq\("public_slug", slug\)/);
   assert.match(cloud,/async function publishDeck\(id\)/);assert.match(cloud,/async function unpublishDeck\(id\)/);
 });
 

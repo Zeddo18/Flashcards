@@ -8,11 +8,11 @@
 ## Progress snapshot
 
 - **Tracked entries:** 15
-- **Complete:** 7
-- **Partial:** 2
+- **Complete:** 8
+- **Partial:** 1
 - **Blocked:** 1
-- **Not started:** 5
-- **Completion:** 7 / 15 = 46.7%
+- **Not started:** 4
+- **Completion:** 8 / 15 = 53.3%
 
 The denominator is the currently recorded bounded tasks, not the entire future product backlog.
 
@@ -29,8 +29,8 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 | FC-008E | Per-device cross-device study-history synchronization | High | FC-005A local durability; study-history table/RLS migration | PARTIAL | Client adapter, per-device source vectors, offline retry, account checks, version-4 backups and synthetic RLS migration tests are merged. PR #19 merged as `398fe4989ac4c96a42165cf70100117bf02b02b8`; Vercel production deployment reached READY. Supabase migration remains unapplied; live authenticated multi-device sync is not verified. |
 | FC-009A | Establish authoritative roadmap and tracker | Medium | Repository discovery and verified task history | COMPLETE | PR #20 merged as `7277a499f5570c12f05526a75a4b9ead543e6838`; roadmap and tracker are now repository-owned. |
 | FC-009B | Public-deck privacy and column-exposure audit | High | FC-007A schema observations; read-only inspection | COMPLETE | Production catalog audit documented in `docs/fc009b-public-deck-privacy-audit.md`; PR #21 merged. No production changes. |
-| FC-009C | Add additive exact-slug public-deck RPC | High | FC-009B audit | PARTIAL | Additive migration and synthetic PostgreSQL checks are prepared in PR #22. It leaves existing table access/policy intact until the client is switched. Production migration not yet applied. |
-| FC-009D | Switch public-share client to the RPC and secure new slugs | High | FC-009C RPC contract | NOT STARTED | Change `Cloud.getPublicDeck` to call the RPC; use `crypto.getRandomValues()` for newly generated slugs while preserving existing slug format and existing links. |
+| FC-009C | Add additive exact-slug public-deck RPC | High | FC-009B audit | COMPLETE | PR #22 merged; additive migration applied to Flashcards Supabase project and catalog verified: STABLE SECURITY DEFINER, fixed `search_path=pg_catalog`, EXECUTE for anon/authenticated, no PUBLIC EXECUTE. Synthetic PostgreSQL checks passed. |
+| FC-009D | Switch public-share client to the RPC and secure new slugs | High | FC-009C RPC contract | PARTIAL | Client change and regression tests prepared in PR #23. Uses exact-slug RPC and cryptographic slug bytes; waiting on CI and deployment verification. |
 | FC-009E | Public-deck security regression and staged verification | Critical | FC-009C and FC-009D | NOT STARTED | Extend synthetic PostgreSQL and Node tests: anon base-table denial, exact-slug access, minimal return fields, unpublished/unknown slug denial, owner CRUD, and cross-account isolation. Preview verification before any production hardening. |
 | FC-010A | Audit SECURITY DEFINER signup function exposure | Critical | FC-009B advisor finding; shared signup/profile subsystem | NOT STARTED | Review `public.handle_new_user()`, its trigger binding, EXECUTE grants and RPC reachability. Read-only first; do not alter shared signup/profile behavior without a separate tested plan. |
 | FC-010B | Review Auth leaked-password protection setting | Medium | Supabase Auth configuration | NOT STARTED | Review the disabled Security Advisor setting, user impact and rollout options. Do not change Auth settings without a separate explicit confirmation. |
@@ -52,7 +52,7 @@ The migration `supabase/migrations/202611280001_fc008e_study_history_devices.sql
 
 ## Next task
 
-FC-009D — Switch the public-share client to the exact-slug RPC and secure newly generated slugs. Keep the existing URL shape and existing share links.
+FC-009D — complete the client PR, deploy it, and verify shared-link loading before FC-009E removes anonymous base-table access.
 
 ## Verification rules
 
