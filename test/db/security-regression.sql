@@ -95,6 +95,7 @@ DO $$ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 
+-- Existing timestamp triggers should still work after EXECUTE was revoked.
 UPDATE public.decks SET name='A edited' WHERE id='aaaaaaaa-0000-4000-8000-000000000001';
 UPDATE public.notes SET title='A edited' WHERE id='aaaaaaaa-0000-4000-8000-000000000002';
 DO $$
