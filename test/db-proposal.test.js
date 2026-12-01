@@ -105,12 +105,14 @@ test('FC-009C SQL regression verifies exact slug, unpublished denial and minimal
 
 
 test('FC-009E removes anonymous base-table access and keeps owner-only SELECT', () => {
-  assert.match(publicDeckHardening, /REVOKE ALL PRIVILEGES ON TABLE public\\.decks FROM PUBLIC, anon/i);
-  assert.match(publicDeckHardening, /GRANT SELECT, INSERT, UPDATE, DELETE[\\s\\S]*TO authenticated/i);
-  assert.match(publicDeckHardening, /DROP POLICY IF EXISTS "read own or public"/i);
-  assert.match(publicDeckHardening, /CREATE POLICY "read own"[\\s\\S]*TO authenticated[\\s\\S]*USING \\(user_id = auth\\.uid\\(\\)\\)/i);
-  const statements = publicDeckHardening.split('\\n').filter(line => !line.trim().startsWith('--')).join('\\n');
-  assert.doesNotMatch(statements, /\\b(?:DROP TABLE|TRUNCATE TABLE|DELETE FROM|UPDATE public\\.decks|DROP FUNCTION)\\b/i);
+  assert.ok(publicDeckHardening.includes('REVOKE ALL PRIVILEGES ON TABLE public.decks FROM PUBLIC, anon'));
+  assert.ok(publicDeckHardening.includes('GRANT SELECT, INSERT, UPDATE, DELETE'));
+  assert.ok(publicDeckHardening.includes('TO authenticated'));
+  assert.ok(publicDeckHardening.includes('DROP POLICY IF EXISTS "read own or public"'));
+  assert.ok(publicDeckHardening.includes('CREATE POLICY "read own"'));
+  assert.ok(publicDeckHardening.includes('USING (user_id = auth.uid())'));
+  const statements = publicDeckHardening.split('\n').filter(line => !line.trim().startsWith('--')).join('\n');
+  assert.doesNotMatch(statements, /\b(?:DROP TABLE|TRUNCATE TABLE|DELETE FROM|UPDATE public\.decks|DROP FUNCTION)\b/i);
   assert.match(publicDeckTests, /Anonymous role can read the base deck table/);
   assert.match(regressions, /anon must have no direct deck-table privileges/);
   assert.match(regressions, /A must see only its own deck through the base table/);
