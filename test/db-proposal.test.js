@@ -129,3 +129,30 @@ test('FC-010C restricts direct timestamp helper execution and fixes search_path'
   assert.match(regressions, /timestamp function search_path is not fixed/);
   assert.match(regressions, /Existing timestamp triggers should still work/);
 });
+
+
+test('FC-010D proposal is review-only and limited to profile grants and signup trigger', () => {
+  const migration = read('supabase/proposals/fc010d_profile_signup_least_privilege.sql');
+  assert.match(migration, /PROPOSAL ONLY/);
+  assert.match(migration, /REVOKE ALL PRIVILEGES ON TABLE public\\.profiles FROM PUBLIC, anon/);
+  assert.match(migration, /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\\.profiles TO authenticated/);
+  assert.match(migration, /REVOKE EXECUTE ON FUNCTION public\\.handle_new_user\\(\\)/);
+  assert.match(migration, /ALTER FUNCTION public\\.handle_new_user\\(\\) SET search_path TO pg_catalog/);
+  assert.doesNotMatch(migration, /DROP TRIGGER|DROP FUNCTION|DROP TABLE|TRUNCATE TABLE|DELETE FROM|UPDATE public\\.profiles/i);
+});
+
+test('FC-010D synthetic fixture and regressions prove signup trigger and profile isolation', () => {
+  const fixture = read('test/db/fc010d-profile-fixture.sql');
+  const checks = read('test/db/fc010d-profile-security.sql');
+  const workflow = read('.github/workflows/db-security.yml');
+  assert.match(fixture, /CREATE TABLE public\\.profiles/);
+  assert.match(fixture, /CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth\\.users/);
+  assert.match(fixture, /Synthetic A/);
+  assert.match(checks, /anon retains direct profile privileges/);
+  assert.match(checks, /signup trigger did not create exactly two synthetic profiles/);
+  assert.match(checks, /A cannot read B profile/);
+  assert.match(checks, /A cannot update own profile/);
+  assert.match(workflow, /fc010d-profile-fixture\\.sql/);
+  assert.match(workflow, /fc010d_profile_signup_least_privilege\\.sql/);
+  assert.match(workflow, /fc010d-profile-security\\.sql/);
+});
