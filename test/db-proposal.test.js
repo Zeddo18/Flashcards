@@ -36,7 +36,7 @@ test('disposable database harness does not reference production credentials or h
   assert.match(workflow, /-f test\/db\/fixture\.sql/);
   assert.match(workflow, /-f supabase\/proposals\/fc007a_least_privilege\.sql/);
   assert.match(workflow, /-f test\/db\/security-regression\.sql/);
-  assert.match(workflow, /-f supabase\/migrations\/202611280001_fc008e_study_history_devices\.sql/);
+  assert.match(workflow, /-f supabase\/migrations\/20261204193035_fc008e_study_history_devices\.sql/);
   assert.match(workflow, /-f test\/db\/study-history-sync\.sql/);
 });
 
