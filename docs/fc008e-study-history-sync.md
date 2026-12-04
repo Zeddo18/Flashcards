@@ -1,6 +1,6 @@
 # FC-008E — Cross-device study-history synchronization
 
-**Status:** Client synchronization implementation merged into `main` in PR #19. The linked Vercel production deployment reached READY for commit `398fe4989ac4c96a42165cf70100117bf02b02b8`. The Supabase migration remains review-only and has NOT been applied to the existing production project. Live authenticated multi-device sync is therefore not verified.
+**Status:** Client synchronization implementation merged into `main` in PR #19. The Supabase production migration was applied as version `20261204193035`. Catalog verification confirms the table, RLS, grants, and four owner-scoped policies. Live authenticated Data API round-trips across two devices remain unverified.
 
 ## How synchronization works
 
@@ -20,7 +20,7 @@ The existing GitHub Actions PostgreSQL 17 service is disposable and uses synthet
 
 ## Production activation boundary
 
-The migration `supabase/migrations/202611280001_fc008e_study_history_devices.sql` has not been applied to Supabase. Until that table exists and its Data API is available, the app keeps study history locally and reports a retryable cloud-sync status. Existing deck and note sync is unchanged. No production schema, data, credentials, or settings were modified by this implementation.
+The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.sql` was applied to the Flashcards production project. The table is present with RLS enabled; `anon` has no table privileges; `authenticated` has SELECT/INSERT/UPDATE/DELETE; and four policies restrict each operation to `user_id = auth.uid()`. No existing rows were added or changed. Existing deck and note tables, user data, credentials, and Auth settings were not modified.
 
 ## Tests and verification
 
@@ -31,4 +31,4 @@ The migration `supabase/migrations/202611280001_fc008e_study_history_devices.sql
 - GitHub Actions at merged commit: Node suite 183/183 passed; disposable PostgreSQL RLS and FC-008E migration job passed.
 - Vercel production deployment for the merge commit: READY. A 30-minute production error/fatal log query returned no matching records; this limited log query is not a substitute for browser or live Supabase verification.
 
-The synthetic SQL workflow proves database RLS behavior, while mocked client tests prove application request construction. Neither claims a live authenticated Supabase round-trip until the production migration is separately approved, applied, and verified.
+The synthetic SQL workflow proves database RLS behavior, while mocked client tests prove application request construction. Production catalog checks confirm the deployed privilege and policy definitions. A real signed-in client round-trip, including two-device convergence, remains the final acceptance check.
