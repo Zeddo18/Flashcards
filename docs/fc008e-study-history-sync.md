@@ -32,3 +32,19 @@ The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.s
 - Vercel production deployment for the merge commit: READY. A 30-minute production error/fatal log query returned no matching records; this limited log query is not a substitute for browser or live Supabase verification.
 
 The synthetic SQL workflow proves database RLS behavior, while mocked client tests prove application request construction. Production catalog checks confirm the deployed privilege and policy definitions. A real signed-in client round-trip, including two-device convergence, remains the final acceptance check.
+
+## 5 December 2026 audit follow-up
+
+At main `cded0235e53561f3a5e920b87166518efcd559f2`, the focused Node suite passed
+84/84 and the full suite passed 192/192; syntax checks passed for 26 JavaScript
+files and two executable inline scripts. These results are synthetic only.
+
+The audit candidate adds independent two-client convergence and stale-upload
+acknowledgement regressions. See [the live acceptance plan](fc008e-live-verification.md)
+for exact setup, expected counts, account-isolation probes and cleanup requirements.
+No approved Flashcards staging environment is currently identified; AETHR staging
+must not be reused. Production write tests are not authorized by this audit.
+FC-008E remains **PARTIAL**, with live verification blocked on the approved test
+environment and disposable accounts. No application behavior or database settings
+are changed by this follow-up.
+

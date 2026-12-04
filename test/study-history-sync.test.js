@@ -33,7 +33,7 @@ function fixture(){
   let nextId=1;
   const sync=create({storage,cloud,analytics:Analytics,isCurrent:current,lock,
     uuid:()=> '11111111-1111-4111-8111-'+String(nextId++).padStart(12,'0')});
-  return {map,rows,calls,state,storage,cloud,account,current,sync};
+  return {map,rows,calls,state,storage,cloud,account,current,sync,lock};
 }
 test('device ID is stable and persisted once per browser installation',()=>{
   const f=fixture(),a=f.sync.deviceId(),b=f.sync.deviceId();
@@ -137,3 +137,61 @@ test('backup import merges source vectors and legacy backups remain importable',
   assert.equal(legacy.history.totals.reviews,2);
   assert.equal(f.sync.exportSources(account).length,2);
 });
+
+test('two independent clients converge after concurrent sync, retries and a device reload',async()=>{
+  const a=fixture(),b=fixture();
+  const bId='22222222-2222-4222-8222-222222222222';
+  b.map.set('fc_study_device_id',bId);
+  const makeB=()=>create({storage:b.storage,cloud:a.cloud,analytics:Analytics,
+    isCurrent:b.current,lock:b.lock,uuid:()=>bId});
+  b.sync=makeB();
+  assert.notEqual(a.sync.deviceId(),b.sync.deviceId());
+  for(const rating of [2,3])await a.sync.recordReview(a.account(),event('shared-deck',rating));
+  for(const rating of [0,1,2])await b.sync.recordReview(b.account(),event('shared-deck',rating));
+  const sessionEvent={deckId:'shared-deck',deckName:'shared-deck',total:2,completed:2,timestamp:stamp()};
+  await a.sync.recordSession(a.account(),sessionEvent);
+  await b.sync.recordSession(b.account(),sessionEvent);
+  // Independent local stores and independent device locks share only the mock server.
+  // Both clients can read the server before either client's first upload arrives.
+  await Promise.all([a.sync.sync(a.account()),b.sync.sync(b.account())]);
+  await a.sync.sync(a.account());
+  await b.sync.sync(b.account());
+  const expected=a.sync.activate(a.account()).history;
+  assert.deepEqual(b.sync.activate(b.account()).history,expected);
+  assert.equal(expected.totals.reviews,5);
+  assert.deepEqual(expected.totals.ratings,[1,1,2,1]);
+  assert.equal(expected.totals.sessions,2);
+  assert.equal(expected.totals.sessionCards,4);
+  assert.equal(expected.totals.completedCards,4);
+  assert.equal(expected.totals.activeDays,1);
+  assert.equal(a.rows.size,2);
+  b.sync=makeB(); // Reload module state without clearing this device's persistent store.
+  assert.equal(b.sync.deviceId(),bId);
+  await b.sync.sync(b.account());
+  await a.sync.sync(a.account());
+  assert.deepEqual(b.sync.activate(b.account()).history,expected);
+  assert.deepEqual(a.sync.activate(a.account()).history,expected);
+  assert.ok(a.calls.filter(call=>call[0]==='upsert').every(call=>
+    call[1]===a.account().userId&&[a.sync.deviceId(),bId].includes(call[2])));
+});
+
+test('account changes during upload reject its acknowledgement without changing either account cache',async()=>{
+  const f=fixture(),account=f.account(),pending=deferred(),started=deferred();
+  await f.sync.recordReview(account,event('private-A',2));
+  let sent;
+  f.cloud.upsertMyStudyHistoryDevice=async(device_id,history,user_id)=>{
+    sent={device_id,history,user_id};started.resolve();return pending.promise;
+  };
+  const run=f.sync.sync(account);
+  await started.promise;
+  f.state.userId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';f.state.generation++;
+  f.sync.activate(f.account());
+  const before=copy([...f.map]);
+  pending.resolve(sent);
+  await assert.rejects(run,/Account changed/);
+  assert.deepEqual([...f.map],before);
+  assert.equal(f.sync.activate(f.account()).history.totals.reviews,0);
+  f.state.userId=account.userId;f.state.generation++;
+  assert.equal(f.sync.activate(f.account()).history.totals.reviews,1);
+});
+
