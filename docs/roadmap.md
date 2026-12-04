@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/Zeddo18/Flashcards  
 **Production domain:** https://flushcard.vercel.app/  
-**Updated:** 1 December 2026  
+**Updated:** 5 December 2026  
 **Source of truth:** This file records verified historical work and explicitly scoped follow-ups. It does not claim that the future product backlog is complete.
 
 ## Progress snapshot
@@ -26,7 +26,7 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 | FC-004B | Live database authorization/RLS verification | Critical | Isolated Supabase staging or approved authenticated test environment | BLOCKED | Live checks remain unverified. Synthetic PostgreSQL tests do not replace authenticated Supabase Auth/Data API tests. Do not use production as a test fixture. |
 | FC-005A | Durable local sync journal | High | FC-004A account isolation | COMPLETE | Pending saves/deletes, acknowledgements, tombstones, serialized retries and conflict recovery implemented. See \`docs/sync-reliability.md\`. |
 | FC-007A | Database least-privilege proposal and synthetic regression checks | High | Read-only schema review | COMPLETE — CODE-ONLY SCOPE | Review-only SQL and disposable PostgreSQL RLS tests are in place. CI applies the proposal only to a synthetic database. No production grants, policies or data were changed by FC-007A itself. |
-| FC-008E | Per-device cross-device study-history synchronization | High | FC-005A local durability; study-history table/RLS migration | PARTIAL | Client adapter, per-device source vectors, offline retry, account checks, version-4 backups and synthetic RLS migration tests are merged. PR #19 merged as \`398fe4989ac4c96a42165cf70100117bf02b02b8\`; Vercel production deployment reached READY. The FC-008E Supabase migration remains unapplied; live authenticated multi-device sync is not verified. |
+| FC-008E | Per-device cross-device study-history synchronization | High | FC-005A local durability; study-history table/RLS migration | PARTIAL | Client adapter, per-device source vectors, offline retry, account checks, and version-4 backups are merged in PR #19. Production migration applied as version `20261204193035`; catalog confirms RLS enabled, anon has no table privileges, authenticated has CRUD, and four owner-scoped policies exist. Synthetic PostgreSQL and GitHub Actions checks pass. Live authenticated Data API round-trip and two-device convergence remain unverified. |
 | FC-009A | Establish authoritative roadmap and tracker | Medium | Repository discovery and verified task history | COMPLETE | PR #20 merged as \`7277a499f5570c12f05526a75a4b9ead543e6838\`; roadmap and tracker are repository-owned. |
 | FC-009B | Public-deck privacy and column-exposure audit | High | FC-007A schema observations; read-only inspection | COMPLETE | Production catalog audit documented in \`docs/fc009b-public-deck-privacy-audit.md\`; PR #21 merged. No production changes in the audit task. |
 | FC-009C | Add additive exact-slug public-deck RPC | High | FC-009B audit | COMPLETE | PR #22 merged; migration applied to the Flashcards Supabase project. Catalog confirms STABLE SECURITY DEFINER, fixed \`search_path=pg_catalog\`, EXECUTE for anon/authenticated, and no PUBLIC EXECUTE. Synthetic PostgreSQL checks passed. |
@@ -49,7 +49,7 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 
 ## FC-008E production activation boundary
 
-The migration \`supabase/migrations/202611280001_fc008e_study_history_devices.sql\` remains review-only and has not been applied to the existing Supabase project. Until the table is provisioned and authenticated multi-device behavior is separately verified, study history must remain durable locally and report cloud-sync failures as retryable.
+The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.sql` was applied to the Flashcards production Supabase project as migration version `20261204193035`. The table is present with RLS enabled, anon privileges revoked, authenticated CRUD grants, and four owner-scoped policies. The app can now attempt cloud sync; confirm a successful authenticated round-trip and convergence from two browser installations before marking FC-008E complete.
 
 ## Next eligible work
 

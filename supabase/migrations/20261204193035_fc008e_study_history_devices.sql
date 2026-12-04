@@ -1,5 +1,5 @@
 -- FC-008E: per-device study-history storage.
--- Review migration only; it has NOT been applied to production.
+-- Applied to the Flashcards production Supabase project as migration 20261204193035.
 BEGIN;
 CREATE TABLE public.study_history_devices (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
