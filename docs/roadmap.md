@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/Zeddo18/Flashcards  
 **Production domain:** https://flushcard.vercel.app/  
-**Updated:** 1 December 2026  
+**Updated:** 5 December 2026  
 **Source of truth:** This file records verified historical work and explicitly scoped follow-ups. It does not claim that the future product backlog is complete.
 
 ## Progress snapshot
