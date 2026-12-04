@@ -45,7 +45,7 @@ jobs:
       - name: Apply FC-007A proposal to disposable PostgreSQL only
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposals/fc007a_least_privilege.sql
       - name: Apply FC-008E study-history migration to disposable PostgreSQL only
-        run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202611280001_fc008e_study_history_devices.sql
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261204193035_fc008e_study_history_devices.sql
       - name: Apply FC-009C additive public-deck RPC migration to disposable PostgreSQL only
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202612010001_fc009c_public_deck_rpc.sql
       - name: Apply FC-009E public-deck table hardening to disposable PostgreSQL only
