@@ -53,6 +53,13 @@ The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.s
 
 ## Next eligible work
 
+- Start with FC-008E live acceptance using `docs/fc008e-live-verification.md`.
+  The 5 December audit at `cded0235e53561f3a5e920b87166518efcd559f2` passed
+  192/192 existing Node tests but found no approved Flashcards staging target.
+  Independent-client synthetic regressions are proposed separately; they do not
+  complete the live gate. Authorize the non-production target and disposable
+  accounts before any authenticated write testing. Do not reuse AETHR staging.
+
 - FC-010D is blocked pending confirmation of all consumers of the shared profile table and a tested rollout/rollback plan.
 - FC-010B still needs a dashboard-level review of the exact Auth configuration and plan eligibility.
 - Do not change shared profile/signup behavior or Auth settings until those reviews are complete.
@@ -64,3 +71,4 @@ The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.s
 - For Vercel, distinguish PR checks, preview deployments, and the production deployment.
 - Never report production behavior as verified unless it was actually tested.
 - Update this ledger after each bounded task. Do not count subtasks twice.
+
