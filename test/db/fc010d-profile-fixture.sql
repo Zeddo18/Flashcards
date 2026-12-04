@@ -1,17 +1,6 @@
 -- FC-010D synthetic-only fixture. Never use production rows or credentials.
 \set ON_ERROR_STOP on
-CREATE ROLE anon NOLOGIN;
-CREATE ROLE authenticated NOLOGIN;
-CREATE SCHEMA auth;
-GRANT USAGE ON SCHEMA auth TO anon, authenticated;
-CREATE TABLE auth.users (
- id uuid PRIMARY KEY,
- raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb
-);
-CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
- SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
-$$;
-GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
+ALTER TABLE auth.users ADD COLUMN raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE TABLE public.profiles (
  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
