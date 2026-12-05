@@ -40,6 +40,12 @@ GRANT INSERT (id, raw_user_meta_data) ON auth.users TO fc010d_auth_admin;
 -- Persist catalog baselines between the workflow's separate psql connections.
 -- This schema and all accounts are disposable test objects, not a migration.
 CREATE SCHEMA fc010d_test;
+-- A permanent, test-only referencing table avoids PostgreSQL's prohibition on
+-- foreign keys from temporary tables to permanent tables. Ownership allows the
+-- test role to ALTER this probe, so denial must come from REFERENCES on profiles.
+CREATE TABLE fc010d_test.reference_probe(id uuid);
+ALTER TABLE fc010d_test.reference_probe OWNER TO authenticated;
+GRANT USAGE ON SCHEMA fc010d_test TO authenticated;
 CREATE TABLE fc010d_test.baseline AS
 SELECT p.oid AS function_oid, p.proowner, p.prosrc, p.prosecdef,
  t.oid AS trigger_oid,

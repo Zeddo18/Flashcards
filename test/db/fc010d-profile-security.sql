@@ -205,7 +205,8 @@ SET ROLE authenticated;
 DO $$ BEGIN
  BEGIN TRUNCATE public.profiles; RAISE EXCEPTION 'authenticated truncated profiles';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- BEGIN CREATE TEMP TABLE fc010d_reference_probe(id uuid REFERENCES public.profiles(id));
+ BEGIN ALTER TABLE fc010d_test.reference_probe ADD CONSTRAINT profiles_reference_probe
+  FOREIGN KEY(id) REFERENCES public.profiles(id);
   RAISE EXCEPTION 'authenticated created foreign key to profiles'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN PERFORM public.handle_new_user(); RAISE EXCEPTION 'authenticated executed signup function';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
