@@ -4,7 +4,7 @@ BEGIN;
 REVOKE ALL PRIVILEGES ON TABLE public.profiles FROM PUBLIC, anon;
 REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN
  ON TABLE public.profiles FROM authenticated;
--- Preserve authenticated CRUD for the existing owner-scoped profile UI.
+-- Preserve authenticated CRUD grants; existing RLS still controls each operation.
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.profiles TO authenticated;
 
 -- The function is trigger-only. PostgreSQL trigger execution remains valid
@@ -14,3 +14,4 @@ REVOKE EXECUTE ON FUNCTION public.handle_new_user()
 -- The function body schema-qualifies public.profiles; pin built-ins only.
 ALTER FUNCTION public.handle_new_user() SET search_path TO pg_catalog;
 COMMIT;
+

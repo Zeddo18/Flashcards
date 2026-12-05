@@ -31,6 +31,25 @@ END $$;
 CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users
  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
+-- Auth service stand-in: can insert Auth rows, but is neither the table/function
+-- owner nor a superuser/BYPASSRLS role. It receives no direct profile privileges.
+CREATE ROLE fc010d_auth_admin NOLOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT USAGE ON SCHEMA auth, public TO fc010d_auth_admin;
+GRANT INSERT (id, raw_user_meta_data) ON auth.users TO fc010d_auth_admin;
+
+-- Persist catalog baselines between the workflow's separate psql connections.
+-- This schema and all accounts are disposable test objects, not a migration.
+CREATE SCHEMA fc010d_test;
+CREATE TABLE fc010d_test.baseline AS
+SELECT p.oid AS function_oid, p.proowner, p.prosrc, p.prosecdef,
+ t.oid AS trigger_oid,
+ (SELECT jsonb_agg(to_jsonb(pol) ORDER BY pol.policyname)
+  FROM pg_policies pol WHERE schemaname='public' AND tablename='profiles') AS policies
+FROM pg_proc p JOIN pg_trigger t ON t.tgfoid=p.oid
+WHERE p.oid='public.handle_new_user()'::regprocedure
+ AND t.tgrelid='auth.users'::regclass AND t.tgname='on_auth_user_created';
+
 -- Reproduce the broad catalog grants found in the read-only production audit.
 GRANT ALL PRIVILEGES ON TABLE public.profiles TO PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.handle_new_user() TO PUBLIC, anon, authenticated;
+
