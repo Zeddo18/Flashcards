@@ -18,6 +18,7 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 
 ## Task ledger
 
+| FC-011 | Live authentication acceptance | High | FC-010C repairs merged; isolated Flashcards Auth environment | BLOCKED | Acceptance plan in `docs/fc011-live-auth-acceptance.md`. A free Dockerless proof-of-concept is feasible on standard GitHub-hosted Ubuntu runners using Supabase CLI Native Runtime (experimental); Flashcards is public, so standard runner use is free. Windows Native Runtime is unsupported. Real OTP delivery/expiry, magic-link exchange, Google callbacks, browser session persistence and profile-trigger behavior remain unverified until the isolated workflow is implemented and run; production and AETHR staging are prohibited. |
 | ID | Task | Priority | Dependencies | Status | Evidence and remaining checks |
 | --- | --- | --- | --- | --- | --- |
 | FC-002 | URL-fetch SSRF hardening | High | Existing URL/PDF/document import paths | COMPLETE | SSRF, private-network, redirect, timeout and size protections verified PASS. Regression coverage: \`test/fetch-url.test.js\`. |
@@ -52,6 +53,8 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.sql` was applied to the Flashcards production Supabase project as migration version `20261204193035`. The table is present with RLS enabled, anon privileges revoked, authenticated CRUD grants, and four owner-scoped policies. The app can now attempt cloud sync; confirm a successful authenticated round-trip and convergence from two browser installations before marking FC-008E complete.
 
 ## Next eligible work
+
+- FC-011: Dockerless Supabase Native Runtime proof-of-concept workflow and local Auth OTP/Mailpit smoke test are implemented on `fc011-live-auth-acceptance` in `.github/workflows/fc011-native-auth.yml` and `scripts/fc011-local-auth-smoke.mjs`. Workflow is manual-only, uses pinned CLI v2.119.0 on public GitHub Ubuntu, read-only permissions, no secrets, synthetic addresses, and destroys the local stack. NOT YET RUN; local Auth pass is not claimed. Real Google OAuth remains gated on a dedicated test OAuth client.
 
 - Start with FC-008E live acceptance using `docs/fc008e-live-verification.md`.
   The 5 December audit at `cded0235e53561f3a5e920b87166518efcd559f2` passed
