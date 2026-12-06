@@ -3,6 +3,24 @@
   const cfg = { url: window.SUPABASE_URL, key: window.SUPABASE_ANON_KEY };
   let client = null, user = null;
   const listeners = [];
+  const errorListeners = [];
+  let authError = null, authRevision = 0, identityRevision = 0, authAttempt = 0;
+  function publishUser(next) {
+    if ((user && user.id) !== (next && next.id)) identityRevision++;
+    user = next;
+    listeners.forEach(cb => { try { cb(user); } catch (e) {} });
+  }
+  function reportAuthError(message) {
+    authError = new Error(message);
+    errorListeners.forEach(cb => { try { cb(authError); } catch (e) {} });
+  }
+  function onAuthError(cb) { errorListeners.push(cb); if (authError) cb(authError); }
+  function callbackFailed() {
+    if (typeof location === "undefined") return false;
+    return [location.search, location.hash].some(part => part &&
+      ["error", "error_code", "error_description"].some(key =>
+        new URLSearchParams(part.slice(1)).has(key)));
+  }
 
   const configured = () =>
     typeof window.supabase !== "undefined" &&
@@ -12,6 +30,7 @@
 
   function init() {
     if (!configured()) return false;
+    const failedCallback = callbackFailed();
     client = window.supabase.createClient(cfg.url, cfg.key, {
       auth: {
         storage: window.sessionStorage,
@@ -21,13 +40,36 @@
         detectSessionInUrl: true
       }
     });
+    const activeClient = client;
     client.auth.onAuthStateChange((_ev, session) => {
-      user = (session && session.user) || null;
-      listeners.forEach(cb => { try { cb(user); } catch (e) {} });
+      if (client !== activeClient) return;
+      authRevision++;
+      publishUser((session && session.user) || null);
     });
-    client.auth.getSession().then(({ data }) => {
-      user = (data && data.session && data.session.user) || null;
-      listeners.forEach(cb => { try { cb(user); } catch (e) {} });
+    const revision = authRevision;
+    if (failedCallback) reportAuthError("Sign-in callback failed. Request a new email code or try Google again.");
+    // The SDK caches its initialization promise. Observe its callback error;
+    // do not parse tokens, exchange codes, or initialize a second Auth client.
+    const initialIdentity = identityRevision, initialAttempt = authAttempt;
+    if (typeof activeClient.auth.initialize === "function") {
+      Promise.resolve().then(() => activeClient.auth.initialize()).then(result => {
+        if (!result || result.error) throw new Error("Auth initialization failed");
+      }).catch(() => {
+        if (client !== activeClient || initialIdentity !== identityRevision || initialAttempt !== authAttempt) return;
+        reportAuthError("Sign-in callback or session initialization failed. Please try signing in again.");
+      });
+    }
+    Promise.resolve().then(() => activeClient.auth.getSession()).then(result => {
+      if (client !== activeClient || revision !== authRevision) return;
+      if (!result || result.error || !result.data || !("session" in result.data)) {
+        throw new Error("Session unavailable");
+      }
+      publishUser((result.data.session && result.data.session.user) || null);
+    }).catch(() => {
+      if (client !== activeClient || revision !== authRevision) return;
+      reportAuthError(failedCallback
+        ? "Sign-in callback failed. Request a new email code or try Google again."
+        : "Could not restore your session. Please try signing in again.");
     });
     return true;
   }
@@ -38,21 +80,42 @@
 
   /* ---------- auth ---------- */
   async function signInEmail(email) {
+    authAttempt++;
+    authError = null;
     return client.auth.signInWithOtp({
       email,
       options: { emailRedirectTo: location.origin + location.pathname }
     });
   }
   async function verifyOtp(email, token) {
+    if (!validOtp(token)) throw new Error("Enter the " + otpLength() + "-digit code from the email.");
+    authAttempt++;
+    authError = null;
     return client.auth.verifyOtp({ email, token, type: "email" });
   }
   async function signInGoogle() {
+    authAttempt++;
+    authError = null;
     return client.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: location.origin + location.pathname }
     });
   }
-  async function signOut() { return client.auth.signOut(); }
+  function otpLength() {
+    const length = window.SUPABASE_EMAIL_OTP_LENGTH;
+    return Number.isInteger(length) && length >= 6 && length <= 10 ? length : 8;
+  }
+  function validOtp(token) { return typeof token === "string" && new RegExp("^[0-9]{" + otpLength() + "}$").test(token); }
+  async function signOut() {
+    const activeClient = client, identity = identityRevision;
+    const result = await activeClient.auth.signOut();
+    if (!result || result.error !== null) throw (result && result.error) || new Error("Sign-out was not confirmed.");
+    if (client === activeClient && identity === identityRevision) {
+      authRevision++;
+      publishUser(null);
+    }
+    return result;
+  }
 
   /* ---------- decks ---------- */
   function rowToDeck(row) {
@@ -255,7 +318,7 @@
   }
 
   window.Cloud = {
-    init, onAuth, current, isConfigured,
+    init, onAuth, onAuthError, current, isConfigured, otpLength, validOtp,
     signInEmail, verifyOtp, signInGoogle, signOut,
     listMyDecks, upsertDeck, deleteDeck, bulkUpsert,
     publishDeck, unpublishDeck, getPublicDeck,
@@ -264,5 +327,6 @@
     uuid, resolveVersion
   };
 })();
+
 
 

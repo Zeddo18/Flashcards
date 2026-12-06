@@ -4,7 +4,7 @@
    - Never caches API calls or Supabase auth
    - Caches Google Fonts + CDN scripts for offline use */
 
-const CACHE  = "flushcard-v14";
+const CACHE  = "flushcard-v15";
 const EXT    = "flushcard-ext-v9";
 
 const SHELL = [
@@ -102,6 +102,7 @@ self.addEventListener("fetch", e => {
     }
   })());
 });
+
 
 
 
