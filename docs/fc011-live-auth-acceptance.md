@@ -100,3 +100,54 @@ If no isolated environment is available, keep FC-011 BLOCKED and retain this che
 ## Safety
 
 This plan performs no network calls to production Auth, no account creation, no email delivery, no database writes, no Auth configuration changes, no migrations, and no billing changes.
+
+## Docker-free feasibility investigation (6 December 2026)
+
+### Finding
+
+A free, isolated Supabase Auth test stack is feasible without buying another Supabase project and without installing Docker on the owner's Windows computer, by running the Supabase Native Runtime on a GitHub-hosted Ubuntu runner.
+
+Supabase's current documentation states:
+- Native Runtime runs Postgres, Auth, and other local Supabase services as host processes, without Docker.
+- It is experimental and requires Supabase CLI v2.119.0 or later with the experimental stack feature enabled.
+- Supported native platforms are Linux amd64/arm64 (Ubuntu 22.04+ or glibc 2.35+) and macOS 14+ on Apple Silicon.
+- Windows is not supported by Native Runtime.
+- The runtime downloads verified service archives from Supabase release infrastructure and runs them locally on that runner.
+- Supabase's local Auth email is captured by Mailpit; local emails are not sent externally and local Auth avoids hosted email quotas.
+
+Sources:
+- [Supabase Native Runtime](https://supabase.com/features/native-local-runtime)
+- [Supabase Docker and native runtimes](https://supabase.com/docs/guides/local-development/docker-and-native-runtimes)
+- [Supabase Auth flow testing](https://supabase.com/docs/guides/auth/testing-auth-flows)
+- [Supabase CLI local development](https://supabase.com/docs/guides/local-development/cli/getting-started)
+
+### GitHub cost finding
+
+The Flashcards repository is public. GitHub documents standard GitHub-hosted runner usage as free and unlimited for public repositories. Therefore a standard `ubuntu-24.04` runner can host this ephemeral test stack without using paid Supabase hosting or consuming private-repository Actions minutes.
+
+Source: [GitHub-hosted runners and billing](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
+### Recommended architecture
+
+1. Run a dedicated, manually triggered / pull-request GitHub Actions job on standard `ubuntu-24.04`.
+2. Install and pin Supabase CLI v2.119.0 or a later reviewed stable version.
+3. Enable the experimental stack runtime and start a disposable local stack with `--runtime native`.
+4. Apply only the repository's reviewed migrations and synthetic seed data to the local database.
+5. Run the Flashcards static app on the same runner and point a dedicated test configuration at the local Supabase API URL and local publishable/anon key. Never load `supabase-config.js` production values into the test job.
+6. Use Mailpit to retrieve test OTP/magic-link messages locally; do not send real email.
+7. Run browser-based OTP, PKCE/magic-link, session, sign-out, and account-isolation tests against synthetic accounts.
+8. Stop/destroy the local stack and remove all test artifacts when the job finishes.
+
+### Limitations
+
+- Native Runtime is experimental; pin the CLI version and keep the workflow non-blocking until reliability is demonstrated.
+- This is an ephemeral Linux runner environment, not a Supabase project that remains online for manual use.
+- Real Google OAuth still needs a dedicated OAuth client and registered callback. Do not use production Google credentials. If no isolated OAuth client is available, mark real Google provider callback testing as blocked and continue testing error paths with mocks.
+- The local stack can test the Auth service and local email templates, but does not prove production SMTP delivery, production redirect allow-lists, or production Auth settings.
+- No test should use the production project or AETHR staging.
+
+### Decision
+
+**GO for a no-cost proof-of-concept GitHub Actions workflow**, because the repository is public and GitHub-hosted standard runners are free for public repositories. Keep the job isolated and non-blocking initially. Do not add hosted Supabase projects, billing, Docker requirements on the owner's PC, production secrets, or production connections.
+
+This feasibility review does not itself mean the workflow has been implemented or that live Auth acceptance has passed.
