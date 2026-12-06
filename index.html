@@ -1979,8 +1979,12 @@ if (typeof Cloud.onAuthError === "function") Cloud.onAuthError(error => {
   $("authMsg").className = "err";
   statusEl.textContent = error.message;
 });
-$("authCode").maxLength = Cloud.otpLength();
-$("authCode").placeholder = Cloud.otpLength() + "-digit code";
+// An installed worker can briefly serve the previous cloud.js during upgrade.
+const authOtpLength = () => typeof Cloud.otpLength === "function" ? Cloud.otpLength() : 8;
+const authValidOtp = token => typeof Cloud.validOtp === "function"
+  ? Cloud.validOtp(token) : /^[0-9]{8}$/.test(token);
+$("authCode").maxLength = authOtpLength();
+$("authCode").placeholder = authOtpLength() + "-digit code";
 function startResendCooldown() {
   const btn = $("authResendBtn");
   let left = 60;
@@ -2123,7 +2127,7 @@ $("authResendBtn").onclick = async () => {
 $("authVerifyBtn").onclick = async () => {
   const email = $("authEmail").value.trim();
   const token = $("authCode").value.trim();
-  if (!Cloud.validOtp(token)) { $("authMsg").textContent = "Enter the " + Cloud.otpLength() + "-digit code from the email."; $("authMsg").className = "err"; return; }
+  if (!authValidOtp(token)) { $("authMsg").textContent = "Enter the " + authOtpLength() + "-digit code from the email."; $("authMsg").className = "err"; return; }
   $("authVerifyBtn").disabled = true;
   $("authMsg").textContent = "Verifying…"; $("authMsg").className = "";
   try {

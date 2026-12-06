@@ -4,3 +4,4 @@ window.SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXB
 // Frontend OTP shape only; keep aligned with the Email provider setting.
 // This does not change Supabase Auth settings or password requirements.
 window.SUPABASE_EMAIL_OTP_LENGTH = 8;
+

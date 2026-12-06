@@ -40,18 +40,20 @@ URL detection and FC-004A account-generation/private-state cleanup are preserved
 The adapter does not remove decks, notes, history, journals or stored backups.
 
 The offline shell version advances to v15 so installed clients refresh the
-changed Auth assets. Three existing offline-module tests retain their exact
+changed Auth assets. New UI also tolerates the previous cached adapter during
+the shell upgrade, using the default eight-digit shape until refreshed.
+Three existing offline-module tests retain their exact
 cache-version assertion, updated to v15; their other assertions are unchanged.
 
 ## Verification
 
 - Five defect characterizations were converted into regression assertions.
   Before repairs: 20 passed / 5 failed in the Auth file, reproducing all five.
-- Auth file after repairs: 56 passed / 0 failed. Includes 31 added cases for
+- Auth file after repairs: 57 passed / 0 failed. Includes 32 added cases for
   malformed OTP, six-digit compatibility, resend recovery, callback/session
   failures, redaction, stale results, successful/failed logout and session races.
-- Focused Auth + existing privacy regressions: 76 passed / 0 failed (20 privacy).
-- Complete Node suite: 253 passed / 0 failed, no skipped/todo/cancelled tests.
+- Focused Auth + existing privacy regressions: 77 passed / 0 failed (20 privacy).
+- Complete Node suite: 254 passed / 0 failed, no skipped/todo/cancelled tests.
 - Syntax: 27 JavaScript files and 2 executable inline scripts pass.
 - First full repair run found three old v14 cache assertions (247 passed /
   3 failed); corrected to the intentionally updated v15 and reran successfully.

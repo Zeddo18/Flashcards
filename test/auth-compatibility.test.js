@@ -222,6 +222,14 @@ test('an explicitly configured six-digit provider remains compatible',async()=>{
   assert.equal(f.calls[0][1].token,'123456');assert.equal(f.cloud.otpLength(),6);
   assert.equal(u.$('authCode').maxLength,6);
 });
+test('a previously cached adapter does not break new Auth UI during shell upgrade',async()=>{
+  const f=authFixture();await settle();
+  delete f.cloud.otpLength;delete f.cloud.validOtp;delete f.cloud.onAuthError;
+  const u=uiFixture(f.cloud);u.$('authCode').value='1234567';await u.$('authVerifyBtn').click();
+  assert.equal(f.calls.length,0);assert.equal(u.$('authCode').maxLength,8);
+  u.$('authCode').value='12345678';await u.$('authVerifyBtn').click();
+  assert.equal(f.calls.length,1);assert.equal(f.calls[0][1].token,'12345678');
+});
 test('invalid OTP configuration falls back to eight digits',()=>{
   for(const otpLength of [5,11,'6',6.5])assert.equal(authFixture({}, {otpLength}).cloud.otpLength(),8);
 });
