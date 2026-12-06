@@ -1973,7 +1973,14 @@ function renderAuth() {
   }
 }
 
-let resendTimer = null;
+let resendTimer = null, resendPending = false, authUiGeneration = 0;
+if (typeof Cloud.onAuthError === "function") Cloud.onAuthError(error => {
+  $("authMsg").textContent = error.message;
+  $("authMsg").className = "err";
+  statusEl.textContent = error.message;
+});
+$("authCode").maxLength = Cloud.otpLength();
+$("authCode").placeholder = Cloud.otpLength() + "-digit code";
 function startResendCooldown() {
   const btn = $("authResendBtn");
   let left = 60;
@@ -1984,7 +1991,7 @@ function startResendCooldown() {
     left--;
     if (left <= 0) {
       clearInterval(resendTimer); resendTimer = null;
-      btn.disabled = false;
+      btn.disabled = resendPending;
       btn.textContent = "Resend code";
     } else {
       btn.textContent = "Resend in " + left + "s";
@@ -1994,10 +2001,11 @@ function startResendCooldown() {
 function stopResendCooldown() {
   clearInterval(resendTimer); resendTimer = null;
   const btn = $("authResendBtn");
-  if (btn) { btn.disabled = false; btn.textContent = "Resend code"; }
+  if (btn) { btn.disabled = resendPending; btn.textContent = "Resend code"; }
 }
 
 function openAuth() {
+  authUiGeneration++;
   if (!Cloud.isConfigured()) { statusEl.textContent = "Cloud is not configured — fill in supabase-config.js."; return; }
 
   if (user) {
@@ -2018,11 +2026,13 @@ function openAuth() {
 }
 $("authBtn").onclick = openAuth;
 $("authClose").onclick = () => {
+  authUiGeneration++;
   $("authModal").classList.add("hide");
   stopResendCooldown();
 };
 $("authModal").onclick = e => {
   if (e.target.id === "authModal") {
+    authUiGeneration++;
     $("authModal").classList.add("hide");
     stopResendCooldown();
   }
@@ -2043,13 +2053,25 @@ $("acctSyncBtn").onclick = async () => {
 };
 $("acctSignOutBtn").onclick = async () => {
   const btn = $("acctSignOutBtn");
+  const accountId = Cloud.current() && Cloud.current().id;
   btn.disabled = true;
   btn.textContent = "Signing out…";
-  await Cloud.signOut();
-  $("accountModal").classList.add("hide");
-  btn.disabled = false;
-  btn.textContent = "Sign out";
-  statusEl.textContent = "Signed out.";
+  try {
+    const result = await Cloud.signOut();
+    if (result && result.error) throw result.error;
+    if (Cloud.current()) {
+      if (Cloud.current().id !== accountId) return;
+      throw new Error("Sign-out was not confirmed.");
+    }
+    $("accountModal").classList.add("hide");
+    statusEl.textContent = "Signed out.";
+  } catch (e) {
+    if (!Cloud.current() || Cloud.current().id === accountId)
+      statusEl.textContent = "Could not sign out. " + (e.message || "Please try again.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Sign out";
+  }
 };
 
 $("authEmailBtn").onclick = async () => {
@@ -2074,25 +2096,34 @@ $("authEmailBtn").onclick = async () => {
   $("authEmailBtn").disabled = false;
 };
 $("authResendBtn").onclick = async () => {
+  if (resendPending || $("authResendBtn").disabled) return;
   const email = $("authEmail").value.trim();
   if (!email) return;
+  const generation = authUiGeneration;
+  resendPending = true;
+  $("authResendBtn").disabled = true;
   $("authMsg").textContent = "Sending a new code…"; $("authMsg").className = "";
   try {
     const { error } = await Cloud.signInEmail(email);
+    if (generation !== authUiGeneration || email !== $("authEmail").value.trim()) return;
     if (error) throw error;
     $("authMsg").textContent = "New code sent. Use the most recent one."; $("authMsg").className = "ok";
     $("authCode").value = "";
     $("authCode").focus();
     startResendCooldown();
   } catch (e) {
+    if (generation !== authUiGeneration || email !== $("authEmail").value.trim()) return;
     $("authMsg").textContent = e.message || "Could not resend.";
     $("authMsg").className = "err";
+  } finally {
+    resendPending = false;
+    $("authResendBtn").disabled = resendTimer !== null;
   }
 };
 $("authVerifyBtn").onclick = async () => {
   const email = $("authEmail").value.trim();
   const token = $("authCode").value.trim();
-  if (token.length < 6) { $("authMsg").textContent = "Enter the code from the email."; $("authMsg").className = "err"; return; }
+  if (!Cloud.validOtp(token)) { $("authMsg").textContent = "Enter the " + Cloud.otpLength() + "-digit code from the email."; $("authMsg").className = "err"; return; }
   $("authVerifyBtn").disabled = true;
   $("authMsg").textContent = "Verifying…"; $("authMsg").className = "";
   try {
@@ -2107,6 +2138,7 @@ $("authVerifyBtn").onclick = async () => {
   $("authVerifyBtn").disabled = false;
 };
 $("authBackBtn").onclick = () => {
+  authUiGeneration++;
   $("authStep2").classList.add("hide");
   $("authStep1").classList.remove("hide");
   $("authCode").value = "";
@@ -2115,8 +2147,13 @@ $("authBackBtn").onclick = () => {
 };
 $("authCode").addEventListener("keydown", e => { if (e.key === "Enter") $("authVerifyBtn").click(); });
 $("authGoogleBtn").onclick = async () => {
-  try { await Cloud.signInGoogle(); }
-  catch (e) { $("authMsg").textContent = e.message; $("authMsg").className = "err"; }
+  const btn = $("authGoogleBtn");
+  btn.disabled = true;
+  try {
+    const { error } = await Cloud.signInGoogle();
+    if (error) throw error;
+  } catch (e) { $("authMsg").textContent = e.message || "Could not start Google sign-in. Please try again."; $("authMsg").className = "err"; }
+  finally { btn.disabled = false; }
 };
 $("authEmail").addEventListener("keydown", e => { if (e.key === "Enter") $("authEmailBtn").click(); });
 
@@ -4173,6 +4210,7 @@ if ("serviceWorker" in navigator) {
 </script>
 </body>
 </html>
+
 
 
 

@@ -1,5 +1,5 @@
 'use strict';
-// Auth-client contracts and explicit gap characterizations only. No Supabase SDK,
+// Auth-client contracts and reliability regressions only. No Supabase SDK,
 // production config, network, email, passwords or real accounts are loaded.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,12 +12,12 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 function deferred() {
-  let resolve;
-  const promise = new Promise(r => { resolve = r; });
-  return { promise, resolve };
+  let resolve, reject;
+  const promise = new Promise((r,j) => { resolve = r; reject = j; });
+  return { promise, resolve, reject };
 }
-function authFixture(overrides = {}) {
-  const calls = [], storage = new Map();
+function authFixture(overrides = {}, environment = {}) {
+  const calls = [], storage = new Map(), errors = [];
   let listener, clientOptions;
   const sessionStorage = { getItem: key => storage.get(key) ?? null,
     setItem: (key,value) => storage.set(key,value), removeItem: key => storage.delete(key) };
@@ -31,15 +31,17 @@ function authFixture(overrides = {}) {
     ...overrides
   };
   const window = { SUPABASE_URL:'https://auth.fixture.invalid', SUPABASE_ANON_KEY:'synthetic-public-key', sessionStorage,
+    SUPABASE_EMAIL_OTP_LENGTH:environment.otpLength,
     supabase:{createClient(url,key,options) {
       assert.equal(url,'https://auth.fixture.invalid'); assert.equal(key,'synthetic-public-key');
       clientOptions=options;
       return {auth,from(){throw Error('Auth contract must not query application/profile tables');}};
     }} };
-  vm.runInNewContext(cloudSource,{window,location:{origin:'https://app.fixture.invalid',pathname:'/flush'},
+  vm.runInNewContext(cloudSource,{window,URLSearchParams,location:{origin:'https://app.fixture.invalid',pathname:'/flush',...environment.location},
     fetch(){throw Error('Network forbidden in auth tests');},Date,crypto:{randomUUID:()=> '11111111-1111-4111-8111-111111111111'}});
   assert.equal(window.Cloud.init(),true);
-  return {cloud:window.Cloud,auth,calls,sessionStorage,options:()=>clientOptions,
+  if(window.Cloud.onAuthError)window.Cloud.onAuthError(error=>errors.push(error));
+  return {cloud:window.Cloud,auth,calls,sessionStorage,storage,errors,options:()=>clientOptions,
     emit:(event,session)=>listener(event,session)};
 }
 function uiFixture(cloud) {
@@ -142,17 +144,19 @@ for(const kind of ['request','verify'])test(kind+' button and Enter clicks are b
   assert.equal(count,1);assert.equal(u.$(button).disabled,true);
   pending.resolve({error:null});await first;assert.equal(u.$(button).disabled,false);
 });
-test('KNOWN GAP: two resend clicks before resolution produce two requests',async()=>{
+test('two resend clicks before resolution share one in-flight request',async()=>{
   const pending=deferred();let count=0;
   const f=authFixture({signInWithOtp:async()=>{count++;return pending.promise;}});await settle();const u=uiFixture(f.cloud);
   const one=u.$('authResendBtn').click(),two=u.$('authResendBtn').click();
-  assert.equal(count,2); // Characterization, NOT a successful duplicate-prevention check.
+  assert.equal(count,1);
+  assert.equal(u.$('authResendBtn').disabled,true);
   pending.resolve({error:null});await Promise.all([one,two]);
 });
-test('KNOWN GAP: the UI forwards a nonnumeric six-character OTP instead of validating the configured shape',async()=>{
+test('the UI rejects a nonnumeric six-character OTP before calling the SDK',async()=>{
   const f=authFixture();await settle();const u=uiFixture(f.cloud);u.$('authCode').value='abcdef';
   await u.$('authVerifyBtn').click();
-  assert.equal(f.calls[0][1].token,'abcdef'); // SDK/service validation still required.
+  assert.equal(f.calls.length,0);
+  assert.equal(u.$('authMsg').className,'err');
 });
 test('session persistence is requested per tab with refresh and URL callback detection',async()=>{
   const session={user:{id:'synthetic-A',email:'alpha@example.test'}};
@@ -178,13 +182,16 @@ test('Google thrown failures are displayed by the existing UI catch',async()=>{
   const f=authFixture({signInWithOAuth:async()=>{throw Error('Synthetic OAuth failure');}});await settle();const u=uiFixture(f.cloud);
   await u.$('authGoogleBtn').click();assert.equal(u.$('authMsg').textContent,'Synthetic OAuth failure');assert.equal(u.$('authMsg').className,'err');
 });
-test('KNOWN GAP: a returned Google error is ignored by the UI handler',async()=>{
+test('a returned Google error is displayed by the UI handler',async()=>{
   const f=authFixture({signInWithOAuth:async()=>({data:null,error:{message:'Synthetic returned OAuth failure'}})});await settle();const u=uiFixture(f.cloud);
-  await u.$('authGoogleBtn').click();assert.equal(u.$('authMsg').textContent,'');
+  await u.$('authGoogleBtn').click();assert.equal(u.$('authMsg').textContent,'Synthetic returned OAuth failure');
+  assert.equal(u.$('authMsg').className,'err');
 });
-test('KNOWN GAP: initial callback/session errors are not surfaced through the adapter',async()=>{
+test('initial callback/session errors are surfaced without signing in',async()=>{
   const f=authFixture({getSession:async()=>({data:{session:null},error:{message:'Synthetic callback failure'}})});await settle();
-  assert.equal(f.cloud.current(),null); // No callback-error channel is exposed.
+  assert.equal(f.cloud.current(),null);
+  assert.equal(f.errors.length,1);
+  assert.match(f.errors[0].message,/session/i);
 });
 test('auth adapter performs no profile fetch/write and exposes no password recovery handler',async()=>{
   const f=authFixture();await settle();
@@ -194,11 +201,120 @@ test('auth adapter performs no profile fetch/write and exposes no password recov
   assert.doesNotMatch(cloudSource,/from\(["']profiles["']\)/);
   assert.doesNotMatch(html,/PASSWORD_RECOVERY|resetPasswordForEmail|exchangeCodeForSession/);
 });
-test('KNOWN GAP: a returned sign-out error still makes the UI claim Signed out',async()=>{
+test('a returned sign-out error keeps the account signed in and displays failure',async()=>{
   const f=authFixture({signOut:async()=>({error:{message:'Synthetic sign-out failure'}})});await settle();
   f.emit('SIGNED_IN',{user:{id:'synthetic-A'}});const u=uiFixture(f.cloud);
   await u.$('acctSignOutBtn').click();
-  assert.equal(u.state.statusEl.textContent,'Signed out.');assert.equal(f.cloud.current().id,'synthetic-A');
+  assert.match(u.state.statusEl.textContent,/could not sign out/i);assert.equal(f.cloud.current().id,'synthetic-A');
+  assert.equal(u.$('acctSignOutBtn').disabled,false);
+});
+
+for(const token of ['', '123456', '1234567', '123456789', '1234abcd', '1234 678', '１２３４５６７８'])
+test('malformed or incomplete OTP never reaches SDK: '+JSON.stringify(token),async()=>{
+  const f=authFixture();await settle();const u=uiFixture(f.cloud);
+  u.$('authCode').value=token;await u.$('authVerifyBtn').click();
+  await assert.rejects(f.cloud.verifyOtp('alpha@example.test',token),/8-digit/);
+  assert.equal(f.calls.length,0);assert.equal(u.$('authMsg').className,'err');
+});
+test('an explicitly configured six-digit provider remains compatible',async()=>{
+  const f=authFixture({}, {otpLength:6});await settle();const u=uiFixture(f.cloud);
+  u.$('authCode').value=' 123456 ';await u.$('authVerifyBtn').click();
+  assert.equal(f.calls[0][1].token,'123456');assert.equal(f.cloud.otpLength(),6);
+  assert.equal(u.$('authCode').maxLength,6);
+});
+test('invalid OTP configuration falls back to eight digits',()=>{
+  for(const otpLength of [5,11,'6',6.5])assert.equal(authFixture({}, {otpLength}).cloud.otpLength(),8);
+});
+for(const thrown of [false,true])test('resend failure restores the button and permits a later retry: '+thrown,async()=>{
+  const pending=deferred();let count=0;
+  const f=authFixture({signInWithOtp:async()=>{count++;return count===1?pending.promise:{error:null};}});await settle();
+  const u=uiFixture(f.cloud),request=u.$('authResendBtn').click();
+  if(thrown)pending.reject(Error('Synthetic resend failure'));else pending.resolve({error:{message:'Synthetic resend failure'}});
+  await request;assert.equal(u.$('authResendBtn').disabled,false);
+  assert.equal(u.$('authMsg').className,'err');assert.match(u.$('authMsg').textContent,/Synthetic resend failure/);
+  await u.$('authResendBtn').click();assert.equal(count,2);assert.equal(u.$('authResendBtn').disabled,true);
+  u.tick(60);assert.equal(u.$('authResendBtn').disabled,false);
+});
+test('closing the modal invalidates a pending resend without allowing concurrent requests',async()=>{
+  const pending=deferred();let count=0;
+  const f=authFixture({signInWithOtp:async()=>{count++;return pending.promise;}});await settle();const u=uiFixture(f.cloud);
+  const request=u.$('authResendBtn').click();u.$('authClose').click();
+  await u.$('authResendBtn').click();assert.equal(count,1);
+  pending.resolve({error:null});await request;
+  assert.notEqual(u.$('authMsg').className,'ok');assert.equal(u.$('authResendBtn').disabled,false);
+});
+for(const mode of ['throw','reject','returned','malformed'])test('session failure is handled safely: '+mode,async()=>{
+  const f=authFixture({getSession:()=>{
+    if(mode==='throw')throw Error('private provider detail');
+    if(mode==='reject')return Promise.reject(Error('private provider detail'));
+    return Promise.resolve(mode==='returned'?{data:{session:{user:{id:'synthetic-A'}}},error:{message:'private provider detail'}}:undefined);
+  }});await settle();const u=uiFixture(f.cloud);
+  assert.equal(f.cloud.current(),null);assert.equal(f.errors.length,1);
+  assert.match(u.state.statusEl.textContent,/Could not restore your session/);
+  assert.doesNotMatch(u.state.statusEl.textContent,/private provider detail/);
+});
+for(const part of ['search','hash'])test('failed callback is reported without exposing URL secrets: '+part,async()=>{
+  const f=authFixture({}, {location:{[part]:(part==='search'?'?':'#')+'error=access_denied&error_description=secret-marker&access_token=secret-token'}});
+  await settle();const u=uiFixture(f.cloud);
+  assert.equal(f.cloud.current(),null);assert.match(u.state.statusEl.textContent,/callback failed/i);
+  assert.doesNotMatch(u.state.statusEl.textContent,/secret/);
+});
+for(const thrown of [false,true])test('SDK initialization callback failures are observed even when getSession succeeds: '+thrown,async()=>{
+  const f=authFixture({initialize:async()=>{
+    if(thrown)throw Error('secret-internal-detail');
+    return {error:{message:'secret-internal-detail'}};
+  }});await settle();const u=uiFixture(f.cloud);
+  assert.equal(f.cloud.current(),null);assert.equal(f.errors.length,1);
+  assert.match(u.state.statusEl.textContent,/callback or session initialization failed/);
+  assert.doesNotMatch(u.state.statusEl.textContent,/secret/);
+});
+test('late SDK initialization error cannot label a newer sign-in as failed',async()=>{
+  const pending=deferred();const f=authFixture({initialize:()=>pending.promise});await settle();
+  f.emit('SIGNED_IN',{user:{id:'synthetic-B'}});pending.reject(Error('old callback'));await settle();
+  assert.equal(f.cloud.current().id,'synthetic-B');assert.equal(f.errors.length,0);
+});
+test('callback URL error alone preserves a valid existing cached session while reporting the failure',async()=>{
+  const f=authFixture({getSession:async()=>({data:{session:{user:{id:'synthetic-A'}}},error:null})},
+    {location:{search:'?error=access_denied'}});await settle();
+  assert.equal(f.cloud.current().id,'synthetic-A');assert.match(f.errors[0].message,/callback failed/);
+});
+for(const failed of [false,true])test('stale initial session result cannot replace a newer SDK account: '+failed,async()=>{
+  const pending=deferred();const f=authFixture({getSession:()=>pending.promise});await settle();
+  f.emit('SIGNED_IN',{user:{id:'synthetic-B'}});
+  if(failed)pending.reject(Error('old failure'));else pending.resolve({data:{session:{user:{id:'synthetic-A'}}},error:null});
+  await settle();assert.equal(f.cloud.current().id,'synthetic-B');assert.equal(f.errors.length,0);
+});
+test('confirmed sign-out clears identity through the normal auth listener and keeps stored data',async()=>{
+  const f=authFixture();await settle();const seen=[];f.cloud.onAuth(user=>seen.push(user?.id??null));
+  f.emit('SIGNED_IN',{user:{id:'synthetic-A'}});f.storage.set('preserved-data','synthetic');
+  const u=uiFixture(f.cloud);await u.$('acctSignOutBtn').click();
+  assert.equal(f.cloud.current(),null);assert.deepEqual(seen,[null,'synthetic-A',null]);
+  assert.equal(f.storage.get('preserved-data'),'synthetic');assert.equal(u.state.statusEl.textContent,'Signed out.');
+});
+for(const mode of ['throw','malformed'])test('unconfirmed sign-out preserves identity and storage: '+mode,async()=>{
+  const f=authFixture({signOut:async()=>{if(mode==='throw')throw Error('Synthetic network failure');}});await settle();
+  f.emit('SIGNED_IN',{user:{id:'synthetic-A'}});f.storage.set('preserved-data','synthetic');const u=uiFixture(f.cloud);
+  await u.$('acctSignOutBtn').click();assert.equal(f.cloud.current().id,'synthetic-A');
+  assert.equal(f.storage.get('preserved-data'),'synthetic');assert.match(u.state.statusEl.textContent,/Could not sign out/);
+  assert.equal(u.$('acctSignOutBtn').disabled,false);
+});
+for(const next of ['synthetic-B','synthetic-A'])test('old sign-out completion cannot clear a later session: '+next,async()=>{
+  const pending=deferred();const f=authFixture({signOut:()=>pending.promise});await settle();
+  f.emit('SIGNED_IN',{user:{id:'synthetic-A'}});const u=uiFixture(f.cloud);
+  const request=u.$('acctSignOutBtn').click();f.emit('SIGNED_OUT',null);f.emit('SIGNED_IN',{user:{id:next}});
+  pending.resolve({error:null});await request;
+  assert.equal(f.cloud.current().id,next);assert.notEqual(u.state.statusEl.textContent,'Signed out.');
+});
+test('same-user token refresh does not prevent confirmed sign-out',async()=>{
+  const pending=deferred();const f=authFixture({signOut:()=>pending.promise});await settle();
+  f.emit('SIGNED_IN',{user:{id:'synthetic-A'}});const request=f.cloud.signOut();
+  f.emit('TOKEN_REFRESHED',{user:{id:'synthetic-A'}});pending.resolve({error:null});await request;
+  assert.equal(f.cloud.current(),null);
+});
+test('a delayed initial session cannot revive an account after confirmed sign-out',async()=>{
+  const pending=deferred();const f=authFixture({getSession:()=>pending.promise});await settle();
+  await f.cloud.signOut();pending.resolve({data:{session:{user:{id:'synthetic-A'}}},error:null});await settle();
+  assert.equal(f.cloud.current(),null);
 });
 
 // Illustrative ASCII new-password input rules ONLY. This is not a Supabase Auth
