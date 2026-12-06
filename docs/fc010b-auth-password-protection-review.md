@@ -1,7 +1,7 @@
 # FC-010B — Leaked-password protection review
 
-**Status:** PARTIAL — setting and plan still require owner/dashboard confirmation; no Auth settings changed.  
-**Reviewed:** 5 December 2026  
+**Status:** PARTIAL — Pro-only feature confirmed unavailable on the current project plan; no Auth settings changed.  
+**Reviewed:** 6 December 2026  
 **Supabase project:** Existing Flashcards project `csdnqwricljioxrcwmwj`
 
 ## Finding
@@ -16,7 +16,7 @@ For a hosted project, review:
 
 **Authentication → Sign In / Providers → Email**
 
-Open the Email provider and inspect **Prevent use of leaked passwords**. The control may be unavailable or disabled on the Free plan. The project's billing plan was not exposed by the available project/database connector, so this review does not assume whether the project is Free or Pro.
+Open the Email provider and inspect **Prevent use of leaked passwords**. The project owner attempted to enable the setting and the dashboard returned: “Configuring leaked password protection via HaveIBeenPwned.org is available on Pro Plans and up.” This confirms the current project plan is not eligible for this feature. The screenshot does not distinguish Free from another below-Pro tier, so record the exact tier only if the billing page is separately checked.
 
 Official references:
 - [Supabase Password Security](https://supabase.com/docs/guides/auth/password-security)
@@ -38,16 +38,16 @@ These baseline controls do not replace breach-password checking, but they are av
 
 ## Verification still required
 
-A project owner must confirm:
-1. The current Supabase billing plan (Free or paid).
-2. Whether Email/password sign-in is enabled for this project or any other application sharing it.
-3. The current Email provider values for minimum length, required characters, and leaked-password protection.
+A project owner has confirmed the dashboard plan restriction by attempting to enable the setting. Remaining checks:
+1. Whether Email/password sign-in is enabled for any consumer of this project.
+2. The current Email provider values for minimum length, required characters, and email verification.
+3. The exact billing tier, if needed for cost/accounting records; do not infer Free solely from the error.
 
 No Auth configuration was changed in this task. Do not enable the feature or change password rules until the shared-project consumers and expected user impact have been reviewed.
 
 ## Completion criteria
 
-- Record the plan and enabled Auth providers from the dashboard.
-- If Free: document the Pro-only limitation and verify the available baseline password controls; leave the leaked-password setting disabled.
+- Record the dashboard's Pro-or-above restriction; the setting remains disabled on the current plan.
+- Verify available baseline password controls and enabled Auth providers; leave the leaked-password setting disabled unless the plan changes and an explicit approval is given.
 - If Pro or above and password sign-in is used: obtain approval for the Auth setting change, enable it, and rerun Security Advisor to verify the warning is cleared.
 - If password sign-in is not used by any consumer: document that decision and the residual advisor warning; do not change settings just to silence the warning.
