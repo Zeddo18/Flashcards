@@ -39,10 +39,10 @@ Supabase's current password-security documentation recommends a minimum length o
 
 However, changing password rules is a shared-project Auth configuration change. Before changing them, verify whether any current users or connected clients use email/password sign-in and assess signup, password-change, and sign-in behavior. Supabase documents that strengthened requirements can cause existing passwords below the new standard to be treated as weak during password sign-in. Do not silently impose a new policy.
 
-The project owner has confirmed that Flashcards supports **both email/password authentication and email OTP/magic-link sign-in**. Therefore, the password minimum and complexity settings directly affect an active authentication path; they cannot be treated as irrelevant just because OTP is also enabled.
+The project owner reports both email/password and email OTP use in the shared Supabase project. However, inspection of branch `fc010b-free-plan-confirmation` at `51fe0d67f31b525c12194a254c95084afdcb3b15` found OTP and Google client flows only: no password registration/login, reset or update calls or password form. Provider configuration and owner-reported use do not establish that this Flashcards frontend implements password authentication. Identify the actual password consumer before a project-wide policy change; do not dismiss its compatibility risk merely because this frontend uses OTP.
 
 Recommended sequence:
-1. Email/password use is confirmed by the project owner; email OTP/magic-link is also enabled.
+1. Locate the owner-reported password-authentication consumer; the inspected Flashcards frontend implements OTP and Google, not password forms. Passwordless account creation remains delegated to the SDK/service.
 2. Verify the separate Confirm email toggle in the dashboard.
 3. Before changing the 6-character minimum or unset complexity option, test a proposed 8-character minimum and stronger password rule against email/password signup, existing-account sign-in, password change/reset, and OTP/magic-link flows in an isolated environment. Include accounts whose existing passwords are 6–7 characters in the compatibility test; do not assume changing the minimum retroactively changes their passwords.
 4. Present the test results and proposed policy for explicit owner approval before changing production Auth settings.
@@ -57,7 +57,7 @@ Recommended sequence:
 - No plan upgrade or paid service was initiated.
 - The screenshot does not show the exact billing tier.
 - The screenshot does not show the Confirm email value.
-- The project owner confirmed both email/password and email OTP/magic-link authentication are supported.
+- The owner reports password and passwordless use in the shared project; the inspected frontend implements OTP and Google only. See the repository-level compatibility report below.
 
 ## Completion criteria
 
@@ -69,3 +69,16 @@ FC-010B can be marked **COMPLETE — PLAN-LIMITED** only after:
 - Any proposed baseline password-policy change is separately tested and explicitly approved, or deliberately deferred with its risk documented.
 
 Until then, status remains **PARTIAL**.
+
+## Repository compatibility evidence — 6 December 2026
+
+See [FC-010B authentication compatibility](fc010b-auth-compatibility.md) for the
+method inventory, isolated mock results, illustrative policy comparison and live
+limitations. The new test file makes no network requests and loads no production
+configuration. Characterization passes explicitly document existing defects;
+they are not acceptance passes for those behaviors.
+
+No runtime Auth fix or password-policy setting is changed in this candidate.
+The user-impact stop condition gates changes to the existing handlers. Password
+signup/login/reset/update and real OTP/OAuth/profile round-trips remain unverified.
+Do not approve a production 8-character/complexity change from these mocks.
