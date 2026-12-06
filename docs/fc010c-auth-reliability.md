@@ -2,8 +2,23 @@
 
 Reviewed 6 December 2026. This is the explicitly authorized Auth follow-up to
 the FC-010B compatibility audit in PR #36, based on its reviewed head
-`c6a22fed3241024bd01e514a2f8a3145c061bc49`. The PR is stacked on
-`fc010b-free-plan-confirmation`; neither PR may be merged automatically.
+`c6a22fed3241024bd01e514a2f8a3145c061bc49`. PR #36 was subsequently
+squash-merged into main as `0f6cd38257115a967cee6a26989c6709b78cf157`.
+PR #37 now targets main; it must not be merged automatically.
+
+## Reconciliation after PR #36
+
+GitHub reported `mergeable_state: dirty`: the squash merge did not retain the
+original FC-010B commits as ancestors. Relative to their common ancestor,
+both branches added `test/auth-compatibility.test.js`, with different content.
+The squash merge's complete file tree exactly matches PR #36's reviewed head.
+
+Reconcile main into the repair branch while retaining the tested FC-010C Auth
+test version. All Auth implementation and test blobs remain unchanged from
+`3cf1c50723a21786815395d33d0e7d7a1cb13cd5`. Main's FC-010B audit,
+password-protection review and roadmap remain byte-for-byte intact. Only this
+report changes content during reconciliation. Re-run full Node, syntax and
+PostgreSQL 17 synthetic CI checks on the reconciled candidate before review.
 
 The owner reused FC-010C for this task. The historical FC-010C timestamp-helper
 hardening, migrations and database tests are unchanged. This report concerns
@@ -83,3 +98,4 @@ No password signup/login/reset/update feature was introduced. No production
 deployment or merge is authorized. Review the PR and actual CI results before
 any separate release decision; real Auth acceptance needs an approved isolated
 Flashcards environment, never production or AETHR staging.
+
