@@ -64,3 +64,5 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposals/fc010d_profile_signup_least_privilege.sql
       - name: Check profile grants, RLS and signup trigger behavior
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/fc010d-profile-security.sql
+      - name: Rehearse FC-010D rollback on disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f test/db/fc010d-profile-rollback.sql
