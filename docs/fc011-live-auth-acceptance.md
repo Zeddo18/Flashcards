@@ -151,3 +151,28 @@ Source: [GitHub-hosted runners and billing](https://docs.github.com/en/actions/r
 **GO for a no-cost proof-of-concept GitHub Actions workflow**, because the repository is public and GitHub-hosted standard runners are free for public repositories. Keep the job isolated and non-blocking initially. Do not add hosted Supabase projects, billing, Docker requirements on the owner's PC, production secrets, or production connections.
 
 This feasibility review does not itself mean the workflow has been implemented or that live Auth acceptance has passed.
+
+## Proof-of-concept workflow implementation
+
+Added on branch `fc011-live-auth-acceptance`:
+
+- `.github/workflows/fc011-native-auth.yml` — manually triggered GitHub Actions workflow on `ubuntu-24.04`, pinned to Supabase CLI v2.119.0. It enables the experimental stack setting, initializes a temporary Supabase project, starts the native runtime without Docker, and destroys the local stack in an `always()` cleanup step.
+- `scripts/fc011-local-auth-smoke.mjs` — exercises the local Auth health endpoint, requests OTP for a synthetic `example.test` address, retrieves the locally captured message from Mailpit, verifies the OTP, confirms an authenticated session, signs out, and deletes the synthetic local Auth user using only the local stack's service key.
+
+The workflow is deliberately **workflow_dispatch only** at this proof-of-concept stage. It has read-only repository permissions, no repository secrets, no Supabase login/link commands, no hosted project identifiers, and no production credentials. It excludes Studio, Analytics, Functions, Storage, and Realtime; database, API, Auth, and Mailpit remain enabled.
+
+### How to run
+
+1. Open the repository's **Actions** tab.
+2. Select **FC-011 local Supabase Auth (native)**.
+3. Choose **Run workflow** on branch `fc011-live-auth-acceptance`.
+4. Open the run and inspect the job summary/logs. The smoke test intentionally withholds OTP contents, local keys, and message bodies.
+5. Confirm the cleanup step succeeds.
+
+### Acceptance scope of this proof of concept
+
+A successful run would demonstrate real local Supabase Auth OTP issuance, local email capture, OTP verification, session issuance, sign-out, and cleanup on an ephemeral Linux runner. It does **not** prove production SMTP delivery, production redirect settings, Google OAuth callback configuration, browser-based PKCE behavior, or production session persistence. Those remain separate acceptance items.
+
+### Current execution status
+
+The workflow and smoke-test script have been committed to this branch, but the workflow has **not yet been dispatched or executed**. Therefore no Native Runtime compatibility or live local Auth pass is claimed. If the native runtime fails on the pinned CLI/runner, record the exact failure and stop; do not silently switch to Docker or a hosted project.
