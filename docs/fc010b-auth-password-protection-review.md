@@ -39,14 +39,15 @@ Supabase's current password-security documentation recommends a minimum length o
 
 However, changing password rules is a shared-project Auth configuration change. Before changing them, verify whether any current users or connected clients use email/password sign-in and assess signup, password-change, and sign-in behavior. Supabase documents that strengthened requirements can cause existing passwords below the new standard to be treated as weak during password sign-in. Do not silently impose a new policy.
 
-The Flashcards application's documented sign-in path uses email OTP; that alone does not prove every consumer of the shared project is passwordless.
+The project owner has confirmed that Flashcards supports **both email/password authentication and email OTP/magic-link sign-in**. Therefore, the password minimum and complexity settings directly affect an active authentication path; they cannot be treated as irrelevant just because OTP is also enabled.
 
 Recommended sequence:
-1. Inventory whether any consumer uses email/password authentication.
+1. Email/password use is confirmed by the project owner; email OTP/magic-link is also enabled.
 2. Verify the separate Confirm email toggle in the dashboard.
-3. If password sign-in is in use, test a proposed 8-character minimum and stronger password rule against signup, password change, and sign-in in an isolated environment before requesting approval.
-4. Keep leaked-password protection disabled on the current plan. Do not upgrade without explicit cost approval.
-5. Re-run Security Advisor after any separately approved Auth configuration change.
+3. Before changing the 6-character minimum or unset complexity option, test a proposed 8-character minimum and stronger password rule against email/password signup, existing-account sign-in, password change/reset, and OTP/magic-link flows in an isolated environment. Include accounts whose existing passwords are 6–7 characters in the compatibility test; do not assume changing the minimum retroactively changes their passwords.
+4. Present the test results and proposed policy for explicit owner approval before changing production Auth settings.
+5. Keep leaked-password protection disabled on the current plan. Do not upgrade without explicit cost approval.
+6. Re-run Security Advisor after any separately approved Auth configuration change.
 
 ## Safety and scope
 
@@ -56,13 +57,15 @@ Recommended sequence:
 - No plan upgrade or paid service was initiated.
 - The screenshot does not show the exact billing tier.
 - The screenshot does not show the Confirm email value.
+- The project owner confirmed both email/password and email OTP/magic-link authentication are supported.
 
 ## Completion criteria
 
 FC-010B can be marked **COMPLETE — PLAN-LIMITED** only after:
 - The Pro-only limitation and residual Security Advisor warning are documented.
 - The current baseline settings are recorded (done from screenshots, except Confirm email).
-- The project owner decides whether email/password authentication is used by any consumer.
+- The separate Confirm email setting is verified.
+- Compatibility testing is completed for both supported authentication methods.
 - Any proposed baseline password-policy change is separately tested and explicitly approved, or deliberately deferred with its risk documented.
 
 Until then, status remains **PARTIAL**.
