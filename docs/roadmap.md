@@ -33,7 +33,7 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 | FC-009D | Switch public-share client to the RPC and secure new slugs | High | FC-009C RPC contract | COMPLETE | PR #23 merged as \`507e032452ebfa32e694738b80da43fe93b47fa4\`; Node and synthetic PostgreSQL tests passed. Both Vercel preview and production deployments reached READY. Existing share URL format is preserved; public lookup now uses the exact-slug RPC and new slugs use cryptographic randomness. |
 | FC-009E | Public-deck base-table access hardening | Critical | FC-009C and FC-009D | COMPLETE | PR #24 merged as \`abe235a058bb3dd8850e093669329fc1c645dd5e\`; migration applied. Production catalog confirms anon has no direct deck-table privileges, authenticated retains CRUD only, owner-only SELECT is active, and anon exact-slug RPC works for unknown-slug denial. Synthetic PostgreSQL tests and both Vercel production deployments passed. |
 | FC-010A | Audit SECURITY DEFINER signup function and profile grants | Critical | FC-009B advisor finding; shared signup/profile subsystem | COMPLETE — AUDIT ONLY | Read-only audit in \`docs/fc010a-signup-profile-security-audit.md\`. Found \`handle_new_user()\` is a SECURITY DEFINER trigger with client EXECUTE grants and \`search_path=public\`; \`profiles\` has owner-only RLS but excessive client grants. No changes made. |
-| FC-010B | Review Auth leaked-password protection setting | Medium | Supabase Auth configuration | PARTIAL | Security Advisor confirms the setting is disabled. Review and impact notes are in \`docs/fc010b-auth-password-protection-review.md\`; exact Auth configuration and plan eligibility still require dashboard verification. No settings changed. |
+| FC-010B | Review Auth leaked-password protection setting | Medium | Supabase Auth configuration | PARTIAL | Owner-provided Email settings and Pro-only restriction are recorded. Repository inspection finds OTP/Google but no password signup/login/reset/update UI; the shared project's password consumer remains unidentified. Mocked compatibility and confirmed handler gaps are documented in `docs/fc010b-auth-compatibility.md`. No Auth settings or runtime handlers changed; Confirm email and real policy compatibility remain unverified. |
 | FC-010C | Apply and verify timestamp helper hardening | High | FC-007A proposal; synthetic trigger tests | COMPLETE | PR #25 merged as \`92044426db3e2140984038eef53ccdb706645d47\`; migration applied. Production catalog confirms \`search_path=pg_catalog\`, no direct EXECUTE for PUBLIC/anon/authenticated, and both existing deck/note triggers remain bound. Synthetic tests confirmed timestamps still update after revocation. |
 | FC-010D | Shared profile/signup least-privilege remediation | Critical | FC-010A audit; inventory of all consumers of the existing Supabase project | BLOCKED | \`public.profiles\` contains personal profile fields and may serve more than one application. Revoke anonymous/non-CRUD grants or change \`handle_new_user()\` only after identifying all consumers and approving a tested rollback plan. See \`docs/fc010a-signup-profile-security-audit.md\`. |
 
@@ -61,7 +61,7 @@ The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.s
   accounts before any authenticated write testing. Do not reuse AETHR staging.
 
 - FC-010D remains audit-only pending confirmation of all consumers of the shared profile table (including AETHR's deployed project reference), synthetic regression coverage, and a tested rollback plan.
-- FC-010B still needs a dashboard-level review of the exact Auth configuration and plan eligibility.
+- FC-010B needs the actual password consumer identified, Confirm email/template verification, and isolated real Auth compatibility checks before any policy change. See `docs/fc010b-auth-compatibility.md`; confirmed handler repairs remain gated by the user-impact stop condition.
 - Do not change shared profile/signup behavior or Auth settings until those reviews are complete.
 
 ## Verification rules
@@ -71,4 +71,5 @@ The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.s
 - For Vercel, distinguish PR checks, preview deployments, and the production deployment.
 - Never report production behavior as verified unless it was actually tested.
 - Update this ledger after each bounded task. Do not count subtasks twice.
+
 
