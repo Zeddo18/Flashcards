@@ -12,13 +12,14 @@ const serviceKey = env.SERVICE_ROLE_KEY;
 assert.ok(apiUrl && anonKey && serviceKey, 'Local API URL and local-only keys are required');
 
 function findUrl(value, keyHint = '') {
+  if (typeof value === 'string') {
+    return /mailpit|mail_ui|inbucket/i.test(keyHint) && /^https?:\/\//.test(value) ? value : null;
+  }
   if (!value || typeof value !== 'object') return null;
   for (const [key, child] of Object.entries(value)) {
-    if (/mailpit|mail_ui|inbucket/i.test(key) && typeof child === 'string' && /^https?:\/\//.test(child)) return child;
-    if (child && typeof child === 'object') {
-      const found = findUrl(child, key);
-      if (found) return found;
-    }
+    const hint = /mailpit|mail_ui|inbucket/i.test(key) ? key : keyHint;
+    const found = findUrl(child, hint);
+    if (found) return found;
   }
   return null;
 }
