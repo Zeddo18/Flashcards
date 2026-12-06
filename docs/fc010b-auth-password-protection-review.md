@@ -51,3 +51,32 @@ No Auth configuration was changed in this task. Do not enable the feature or cha
 - Verify available baseline password controls and enabled Auth providers; leave the leaked-password setting disabled unless the plan changes and an explicit approval is given.
 - If Pro or above and password sign-in is used: obtain approval for the Auth setting change, enable it, and rerun Security Advisor to verify the warning is cleared.
 - If password sign-in is not used by any consumer: document that decision and the residual advisor warning; do not change settings just to silence the warning.
+
+
+## Follow-up after owner dashboard attempt (6 December 2026)
+
+The owner attempted to enable **Prevent use of leaked passwords** in the hosted dashboard. Supabase returned:
+
+> Configuring leaked password protection via HaveIBeenPwned.org is available on Pro Plans and up.
+
+This confirms that the current project's plan does not include this feature. The message alone does not identify the exact billing tier, so this document does not label the project Free without a separate billing-page check.
+
+### Baseline settings inspection still open
+
+The available Supabase project connector exposes database/catalog operations but not the hosted Auth provider configuration values. Therefore, the current minimum password length, required-character rule, and email-confirmation toggle cannot be independently read from the API available for this audit.
+
+Please inspect **Authentication → Sign In / Providers → Email** in the dashboard and record these exact displayed values:
+
+- Minimum password length.
+- Required password characters / strength.
+- Confirm email (email verification).
+- Email provider enabled/disabled.
+
+Do not change any values during this inspection. A screenshot of this section is sufficient; redact project identifiers or user information if visible.
+
+### Decision
+
+- Keep leaked-password protection disabled on the current plan.
+- Do not upgrade or alter Auth settings as part of this task.
+- Do not claim baseline controls are configured until the dashboard values are visible and recorded.
+- Once the values are confirmed, close FC-010B as **COMPLETE — PLAN-LIMITED** if the baseline controls are acceptable, while retaining the documented residual Security Advisor warning.
