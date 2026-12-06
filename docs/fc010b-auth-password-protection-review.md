@@ -1,82 +1,68 @@
-# FC-010B — Leaked-password protection review
+# FC-010B — Leaked-password protection and baseline Auth review
 
-**Status:** PARTIAL — Pro-only feature confirmed unavailable on the current project plan; no Auth settings changed.  
+**Status:** PARTIAL — Pro-only breach-password screening is unavailable on the current plan; baseline password settings are below Supabase's recommendation. No Auth settings changed.  
 **Reviewed:** 6 December 2026  
-**Supabase project:** Existing Flashcards project `csdnqwricljioxrcwmwj`
+**Supabase project:** Flashcards production project `csdnqwricljioxrcwmwj`
 
-## Finding
-
-The latest Supabase Security Advisor result (4 December 2026) reports `auth_leaked_password_protection` as WARN: leaked-password protection is disabled.
-
-Supabase Auth can check passwords against the Have I Been Pwned Pwned Passwords service and reject passwords known to have appeared in breaches. This feature is available on the Pro plan and above; it is not included in the Free plan.
-
-## Current dashboard location
-
-For a hosted project, review:
-
-**Authentication → Sign In / Providers → Email**
-
-Open the Email provider and inspect **Prevent use of leaked passwords**. The project owner attempted to enable the setting and the dashboard returned: “Configuring leaked password protection via HaveIBeenPwned.org is available on Pro Plans and up.” This confirms the current project plan is not eligible for this feature. The screenshot does not distinguish Free from another below-Pro tier, so record the exact tier only if the billing page is separately checked.
-
-Official references:
-- [Supabase Password Security](https://supabase.com/docs/guides/auth/password-security)
-- [Supabase Pricing](https://supabase.com/pricing)
-
-## Impact and safeguards
-
-- When enabled, Auth rejects new or changed passwords that match known compromised passwords.
-- This is an Auth configuration change, not a SQL migration. It must not be changed without checking all consumers of this shared Supabase project.
-- Existing accounts are not automatically forced through a bulk password reset solely because this feature is enabled. Supabase documents that users with passwords below strengthened requirements may receive a weak-password response during password sign-in.
-- The Flashcards app's documented sign-in path uses email OTP; that does not establish that every other project consumer is passwordless.
-
-If the project is on the Free plan, do not upgrade solely to clear this warning without explicit cost approval. Use the available baseline controls under the same Email provider instead:
-- Set a minimum password length of at least 8 characters.
-- Require a stronger character mix where password sign-in is used.
-- Keep email verification enabled where appropriate, and continue using OTP/passwordless sign-in where supported.
-
-These baseline controls do not replace breach-password checking, but they are available without the Pro-only leaked-password feature.
-
-## Verification still required
-
-A project owner has confirmed the dashboard plan restriction by attempting to enable the setting. Remaining checks:
-1. Whether Email/password sign-in is enabled for any consumer of this project.
-2. The current Email provider values for minimum length, required characters, and email verification.
-3. The exact billing tier, if needed for cost/accounting records; do not infer Free solely from the error.
-
-No Auth configuration was changed in this task. Do not enable the feature or change password rules until the shared-project consumers and expected user impact have been reviewed.
-
-## Completion criteria
-
-- Record the dashboard's Pro-or-above restriction; the setting remains disabled on the current plan.
-- Verify available baseline password controls and enabled Auth providers; leave the leaked-password setting disabled unless the plan changes and an explicit approval is given.
-- If Pro or above and password sign-in is used: obtain approval for the Auth setting change, enable it, and rerun Security Advisor to verify the warning is cleared.
-- If password sign-in is not used by any consumer: document that decision and the residual advisor warning; do not change settings just to silence the warning.
-
-
-## Follow-up after owner dashboard attempt (6 December 2026)
+## Finding: leaked-password protection
 
 The owner attempted to enable **Prevent use of leaked passwords** in the hosted dashboard. Supabase returned:
 
 > Configuring leaked password protection via HaveIBeenPwned.org is available on Pro Plans and up.
 
-This confirms that the current project's plan does not include this feature. The message alone does not identify the exact billing tier, so this document does not label the project Free without a separate billing-page check.
+This confirms that the current plan is not eligible for the HaveIBeenPwned.org Pwned Passwords integration. The message does not identify the exact billing tier, so do not label the project Free without separately checking billing.
 
-### Baseline settings inspection still open
+The latest Security Advisor result (4 December 2026) reports `auth_leaked_password_protection` as WARN. Keep this residual warning documented; do not upgrade or incur cost without explicit approval.
 
-The available Supabase project connector exposes database/catalog operations but not the hosted Auth provider configuration values. Therefore, the current minimum password length, required-character rule, and email-confirmation toggle cannot be independently read from the API available for this audit.
+Official reference: [Supabase Password Security](https://supabase.com/docs/guides/auth/password-security).
 
-Please inspect **Authentication → Sign In / Providers → Email** in the dashboard and record these exact displayed values:
+## Dashboard values transcribed from the owner's screenshots
 
-- Minimum password length.
-- Required password characters / strength.
-- Confirm email (email verification).
-- Email provider enabled/disabled.
+| Email Auth setting | Observed value | Interpretation |
+|---|---|---|
+| Enable email provider | ON | Email-based sign-up and login are enabled |
+| Secure email change | ON | Email changes require confirmation at old and new addresses |
+| Secure password change | OFF | Recent-login reauthentication is not required for password changes |
+| Require current password when updating | OFF | Current password is not required when changing a password |
+| Prevent use of leaked passwords | OFF / plan restricted | Pro plan or above required |
+| Minimum password length | 6 characters | Below Supabase's recommended minimum of 8 |
+| Password requirements | No option selected | No additional character-class requirement is configured |
+| Enable magic links and email OTP | ON | Passwordless email sign-in options are enabled |
+| Email OTP expiration | 3600 seconds | One-hour validity |
+| Email OTP length | 8 digits | Eight-digit email OTP |
 
-Do not change any values during this inspection. A screenshot of this section is sufficient; redact project identifiers or user information if visible.
+**Not visible in the supplied screenshots:** the separate **Confirm email** setting. Do not infer its value from the Email provider being enabled or from magic-link/OTP being enabled.
 
-### Decision
+## Assessment and recommended follow-up
 
-- Keep leaked-password protection disabled on the current plan.
-- Do not upgrade or alter Auth settings as part of this task.
-- Do not claim baseline controls are configured until the dashboard values are visible and recorded.
-- Once the values are confirmed, close FC-010B as **COMPLETE — PLAN-LIMITED** if the baseline controls are acceptable, while retaining the documented residual Security Advisor warning.
+Supabase's current password-security documentation recommends a minimum length of at least 8 characters and describes the strongest character-mix option as requiring digits, lowercase and uppercase letters, and symbols. The observed 6-character minimum and unset complexity option do not meet that recommendation.
+
+However, changing password rules is a shared-project Auth configuration change. Before changing them, verify whether any current users or connected clients use email/password sign-in and assess signup, password-change, and sign-in behavior. Supabase documents that strengthened requirements can cause existing passwords below the new standard to be treated as weak during password sign-in. Do not silently impose a new policy.
+
+The Flashcards application's documented sign-in path uses email OTP; that alone does not prove every consumer of the shared project is passwordless.
+
+Recommended sequence:
+1. Inventory whether any consumer uses email/password authentication.
+2. Verify the separate Confirm email toggle in the dashboard.
+3. If password sign-in is in use, test a proposed 8-character minimum and stronger password rule against signup, password change, and sign-in in an isolated environment before requesting approval.
+4. Keep leaked-password protection disabled on the current plan. Do not upgrade without explicit cost approval.
+5. Re-run Security Advisor after any separately approved Auth configuration change.
+
+## Safety and scope
+
+- This review is based on the screenshots supplied by the project owner.
+- No Auth settings were changed.
+- No database objects, grants, policies, user records, or credentials were changed.
+- No plan upgrade or paid service was initiated.
+- The screenshot does not show the exact billing tier.
+- The screenshot does not show the Confirm email value.
+
+## Completion criteria
+
+FC-010B can be marked **COMPLETE — PLAN-LIMITED** only after:
+- The Pro-only limitation and residual Security Advisor warning are documented.
+- The current baseline settings are recorded (done from screenshots, except Confirm email).
+- The project owner decides whether email/password authentication is used by any consumer.
+- Any proposed baseline password-policy change is separately tested and explicitly approved, or deliberately deferred with its risk documented.
+
+Until then, status remains **PARTIAL**.
