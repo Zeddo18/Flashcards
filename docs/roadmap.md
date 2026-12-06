@@ -54,7 +54,7 @@ The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.s
 
 ## Next eligible work
 
-- FC-011: proceed with a non-blocking, Dockerless Supabase Native Runtime proof-of-concept on a public GitHub-hosted Ubuntu runner. The runtime is experimental and Linux-only; pin the CLI version, use only synthetic local data, and never connect to production or AETHR staging. Real Google OAuth remains gated on a dedicated test OAuth client.
+- FC-011: Dockerless Supabase Native Runtime proof-of-concept workflow and local Auth OTP/Mailpit smoke test are implemented on `fc011-live-auth-acceptance` in `.github/workflows/fc011-native-auth.yml` and `scripts/fc011-local-auth-smoke.mjs`. Workflow is manual-only, uses pinned CLI v2.119.0 on public GitHub Ubuntu, read-only permissions, no secrets, synthetic addresses, and destroys the local stack. NOT YET RUN; local Auth pass is not claimed. Real Google OAuth remains gated on a dedicated test OAuth client.
 
 - Start with FC-008E live acceptance using `docs/fc008e-live-verification.md`.
   The 5 December audit at `cded0235e53561f3a5e920b87166518efcd559f2` passed
