@@ -16,6 +16,22 @@ const publicDeckMigration = read('supabase/migrations/202612010001_fc009c_public
 const publicDeckTests = read('test/db/public-deck-rpc.sql');
 const publicDeckHardening = read('supabase/migrations/20261201142000_fc009e_public_deck_table_hardening.sql');
 const timestampHardening = read('supabase/migrations/20261201143000_fc010c_timestamp_helper_hardening.sql');
+const profileFixture = read('test/db/fc010d-profile-fixture.sql');
+const profileChecks = read('test/db/fc010d-profile-security.sql');
+const profileProposal = read('supabase/proposals/fc010d_profile_signup_least_privilege.sql');
+
+function validateProfileProposal(sql) {
+  const statements = sql.replace(/--[^\n]*/g, '').split(';').map(s => s.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean);
+  assert.deepEqual(statements, [
+    'begin',
+    'revoke all privileges on table public.profiles from public, anon',
+    'revoke truncate, references, trigger, maintain on table public.profiles from authenticated',
+    'grant select, insert, update, delete on table public.profiles to authenticated',
+    'revoke execute on function public.handle_new_user() from public, anon, authenticated',
+    'alter function public.handle_new_user() set search_path to pg_catalog',
+    'commit'
+  ]);
+}
 
 test('hardening SQL is explicitly marked review-only and narrowly scoped', () => {
   assert.match(proposal, /REVIEW ONLY/);
@@ -28,7 +44,7 @@ test('hardening SQL is explicitly marked review-only and narrowly scoped', () =>
 });
 
 test('disposable database harness does not reference production credentials or host', () => {
-  for (const text of [proposal, fixture, regressions, workflow, studyMigration, studyTests, publicDeckMigration, publicDeckTests, publicDeckHardening, timestampHardening]) {
+  for (const text of [proposal, fixture, regressions, workflow, studyMigration, studyTests, publicDeckMigration, publicDeckTests, publicDeckHardening, timestampHardening, profileFixture, profileChecks, profileProposal]) {
     assert.doesNotMatch(text, /csdnqwricljioxrcwmwj|supabase\.co|service_role\b|eyJhbGci|password=.*(?:real|prod)/i);
   }
   assert.match(workflow, /postgres:17/);
@@ -129,3 +145,53 @@ test('FC-010C restricts direct timestamp helper execution and fixes search_path'
   assert.match(regressions, /timestamp function search_path is not fixed/);
   assert.match(regressions, /Existing timestamp triggers should still work/);
 });
+
+
+test('FC-010D proposal is review-only and limited to profile grants and signup trigger', () => {
+  const migration = read('supabase/proposals/fc010d_profile_signup_least_privilege.sql');
+  assert.ok(migration.includes('PROPOSAL ONLY'));
+  assert.ok(migration.includes('REVOKE ALL PRIVILEGES ON TABLE public.profiles FROM PUBLIC, anon'));
+  assert.ok(migration.includes('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.profiles TO authenticated'));
+  assert.ok(migration.includes('REVOKE EXECUTE ON FUNCTION public.handle_new_user()'));
+  assert.ok(migration.includes('ALTER FUNCTION public.handle_new_user() SET search_path TO pg_catalog'));
+  assert.doesNotMatch(migration, /DROP TRIGGER|DROP FUNCTION|DROP TABLE|TRUNCATE TABLE|DELETE FROM|UPDATE public\.profiles/i);
+  validateProfileProposal(migration);
+});
+
+test('FC-010D proposal safety check rejects extra data, policy and grant changes', () => {
+  for (const extra of ['UPDATE public.profiles SET display_name = NULL;',
+    'DROP TRIGGER on_auth_user_created ON auth.users;',
+    'CREATE POLICY unsafe ON public.profiles USING (true);',
+    'GRANT ALL ON public.profiles TO anon;']) {
+    assert.throws(() => validateProfileProposal(profileProposal + '\n' + extra), assert.AssertionError);
+  }
+});
+
+test('FC-010D synthetic fixture and regressions prove signup trigger and profile isolation', () => {
+  const fixture = read('test/db/fc010d-profile-fixture.sql');
+  const checks = read('test/db/fc010d-profile-security.sql');
+  const workflow = read('.github/workflows/db-security.yml');
+  assert.ok(fixture.includes('CREATE TABLE public.profiles'));
+  assert.ok(fixture.includes('CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users'));
+  assert.ok(checks.includes('Synthetic A'));
+  assert.ok(checks.includes('anon retains direct profile privileges'));
+  assert.ok(checks.includes('signup trigger did not create exactly two synthetic profiles'));
+  assert.ok(checks.includes('A can read B profile'));
+  assert.ok(checks.includes('A cannot update own profile'));
+  assert.ok(workflow.includes('fc010d-profile-fixture.sql'));
+  assert.ok(workflow.includes('fc010d_profile_signup_least_privilege.sql'));
+  assert.ok(workflow.includes('fc010d-profile-security.sql'));
+  assert.ok(fixture.includes('CREATE ROLE fc010d_auth_admin NOLOGIN NOSUPERUSER NOBYPASSRLS'));
+  assert.ok(checks.includes('SET ROLE fc010d_auth_admin'));
+  assert.ok(checks.includes('IS DISTINCT FROM'));
+  assert.ok(checks.includes('owner DELETE unexpectedly bypassed the existing policy'));
+  assert.ok(checks.includes('TRUNCATE public.profiles'));
+  assert.ok(checks.includes('PERFORM public.handle_new_user()'));
+  assert.ok(checks.includes('WITH CHECK allowed ownership reassignment'));
+  assert.equal((checks.match(/\\echo 'PASS FC010D-/g) || []).length, 12);
+  const setup = workflow.indexOf('-f test/db/fc010d-profile-fixture.sql');
+  const apply = workflow.indexOf('-f supabase/proposals/fc010d_profile_signup_least_privilege.sql');
+  const verify = workflow.indexOf('-f test/db/fc010d-profile-security.sql');
+  assert.ok(setup >= 0 && setup < apply && apply < verify);
+});
+

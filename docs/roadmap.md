@@ -60,7 +60,7 @@ The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.s
   complete the live gate. Authorize the non-production target and disposable
   accounts before any authenticated write testing. Do not reuse AETHR staging.
 
-- FC-010D is blocked pending confirmation of all consumers of the shared profile table and a tested rollout/rollback plan.
+- FC-010D remains audit-only pending confirmation of all consumers of the shared profile table (including AETHR's deployed project reference), synthetic regression coverage, and a tested rollback plan.
 - FC-010B still needs a dashboard-level review of the exact Auth configuration and plan eligibility.
 - Do not change shared profile/signup behavior or Auth settings until those reviews are complete.
 

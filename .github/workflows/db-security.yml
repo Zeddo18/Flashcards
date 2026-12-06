@@ -58,3 +58,9 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/study-history-sync.sql
       - name: Check exact-slug public-deck RPC privacy contract
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/public-deck-rpc.sql
+      - name: Set up isolated synthetic profile/signup fixture
+        run: psql -X -v ON_ERROR_STOP=1 -f test/db/fc010d-profile-fixture.sql
+      - name: Apply FC-010D proposal to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposals/fc010d_profile_signup_least_privilege.sql
+      - name: Check profile grants, RLS and signup trigger behavior
+        run: psql -X -v ON_ERROR_STOP=1 -f test/db/fc010d-profile-security.sql
