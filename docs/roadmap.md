@@ -18,6 +18,7 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 
 ## Task ledger
 
+| FC-011 | Live authentication acceptance | High | FC-010C repairs merged; isolated Flashcards Auth environment | BLOCKED | Acceptance plan in `docs/fc011-live-auth-acceptance.md`. Post-merge Node/PostgreSQL synthetic CI and both Vercel status checks passed. Real OTP delivery/expiry, magic-link exchange, Google callbacks, browser session persistence and profile-trigger behavior require an approved isolated Auth target; production and AETHR staging are prohibited. |
 | ID | Task | Priority | Dependencies | Status | Evidence and remaining checks |
 | --- | --- | --- | --- | --- | --- |
 | FC-002 | URL-fetch SSRF hardening | High | Existing URL/PDF/document import paths | COMPLETE | SSRF, private-network, redirect, timeout and size protections verified PASS. Regression coverage: \`test/fetch-url.test.js\`. |
@@ -52,6 +53,8 @@ The denominator is the currently recorded bounded tasks, not the entire future p
 The migration `supabase/migrations/20261204193035_fc008e_study_history_devices.sql` was applied to the Flashcards production Supabase project as migration version `20261204193035`. The table is present with RLS enabled, anon privileges revoked, authenticated CRUD grants, and four owner-scoped policies. The app can now attempt cloud sync; confirm a successful authenticated round-trip and convergence from two browser installations before marking FC-008E complete.
 
 ## Next eligible work
+
+- FC-011 live Auth acceptance is documented in `docs/fc011-live-auth-acceptance.md` and remains BLOCKED until the owner approves an isolated Flashcards Auth target. Do not test production or reuse AETHR staging; no paid project or plan upgrade is authorized.
 
 - Start with FC-008E live acceptance using `docs/fc008e-live-verification.md`.
   The 5 December audit at `cded0235e53561f3a5e920b87166518efcd559f2` passed
