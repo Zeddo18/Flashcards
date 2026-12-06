@@ -1,0 +1,65 @@
+name: FC-011 local Supabase Auth (native)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-auth:
+    name: Native local Auth + OTP smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository without credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ca-certificates curl jq tar
+
+      - name: Verify pinned Supabase CLI and native stack support
+        env:
+          SUPABASE_EXPERIMENTAL_STACK: '1'
+        run: |
+          npx --yes supabase@2.119.0 --version
+          mkdir -p /tmp/fc011-supabase
+          cd /tmp/fc011-supabase
+          npx --yes supabase@2.119.0 init
+          npx --yes supabase@2.119.0 stack --help
+
+      - name: Start isolated local Supabase Auth stack (no Docker)
+        env:
+          SUPABASE_EXPERIMENTAL_STACK: '1'
+        run: |
+          cd /tmp/fc011-supabase
+          npx --yes supabase@2.119.0 start \
+            --runtime native \
+            --exclude studio,analytics,functions,storage,realtime \
+            --output-format json > /tmp/fc011-start.json
+          npx --yes supabase@2.119.0 status --output-format json > /tmp/fc011-status.json
+          node -e "const s=require('/tmp/fc011-status.json'); if (!s.env?.API_URL || !(s.env?.ANON_KEY || s.env?.PUBLISHABLE_KEY) || !s.env?.SERVICE_ROLE_KEY) { console.error('Local API/Auth keys missing from CLI status output'); process.exit(1) } console.log('Local API endpoint and local-only keys discovered; values withheld.')"
+
+      - name: Exercise real local Auth OTP and captured email
+        run: node scripts/fc011-local-auth-smoke.mjs /tmp/fc011-status.json
+
+      - name: Stop and destroy ephemeral local stack
+        if: always()
+        env:
+          SUPABASE_EXPERIMENTAL_STACK: '1'
+        run: |
+          if [ -d /tmp/fc011-supabase ]; then
+            cd /tmp/fc011-supabase
+            npx --yes supabase@2.119.0 stack stop --all || true
+            npx --yes supabase@2.119.0 stack destroy --yes || true
+          fi
