@@ -83,6 +83,13 @@ jobs:
             echo "Native Supabase startup failed. Sanitized CLI diagnostic follows:"
             # Do not print generated local keys or environment values.
             sed -E 's/(ANON_KEY|PUBLISHABLE_KEY|SERVICE_ROLE_KEY|JWT_SECRET|POSTGRES_PASSWORD)[=:][^ ,]+/\1=[REDACTED]/g' /tmp/fc011-start.stderr
+            echo "Sanitized native startup stdout diagnostic:"
+            if [ -s /tmp/fc011-start.json ]; then
+              # JSON may contain generated keys; redact secret-like values before printing.
+              sed -E 's/("(anon_key|publishable_key|service_role_key|jwt_secret|postgres_password|password|token)"[[:space:]]*:[[:space:]]*")[^"]*"/\1[REDACTED]"/Ig; s/(ANON_KEY|PUBLISHABLE_KEY|SERVICE_ROLE_KEY|JWT_SECRET|POSTGRES_PASSWORD)[=:][^ ,]+/\1=[REDACTED]/g' /tmp/fc011-start.json
+            else
+              echo "No stdout diagnostic was produced."
+            fi
             exit 1
           fi
           npx --yes supabase@2.119.0 status --output-format json > /tmp/fc011-status.json
