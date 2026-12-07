@@ -28,7 +28,7 @@ test('does not mistake Mailpit metadata for an OTP', () => {
 
 test('rejects ambiguous standalone numeric values', () => {
   assert.equal(extractOtpFromMailpitMessage({
-    Text: 'Reference 123456 and code 654321'
+    Text: 'Reference 123456 and secondary value 654321'
   }), null);
 });
 
