@@ -1,4 +1,4 @@
-name: FC-011 local Supabase Auth (native)
+name: FC-011 local Supabase Auth
 
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   local-auth:
-    name: Native local Auth + OTP smoke test
+    name: Local Auth + OTP smoke test
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -35,9 +35,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ca-certificates curl jq tar
 
-      - name: Verify pinned Supabase CLI and native stack support
-        env:
-          SUPABASE_EXPERIMENTAL_STACK: '1'
+      - name: Configure isolated local Supabase Auth email templates
         run: |
           npx --yes supabase@2.119.0 --version
           mkdir -p /tmp/fc011-supabase
@@ -69,45 +67,59 @@ jobs:
           subject = "Confirm your Flashcards sign-in code"
           content_path = "./supabase/templates/confirmation.html"
           EOF
-          npx --yes supabase@2.119.0 stack --help
+          npx --yes supabase@2.119.0 --version
 
-      - name: Start isolated local Supabase Auth stack (no Docker)
-        env:
-          SUPABASE_EXPERIMENTAL_STACK: '1'
+      - name: Start isolated local Supabase Auth stack with Docker
         run: |
           cd /tmp/fc011-supabase
           if ! npx --yes supabase@2.119.0 start \
-            --runtime native \
             --exclude studio,analytics,functions,storage,realtime \
-            --output-format json > /tmp/fc011-start.json 2> /tmp/fc011-start.stderr; then
-            echo "Native Supabase startup failed. Sanitized CLI diagnostic follows:"
-            # Do not print generated local keys or environment values.
+            --output json > /tmp/fc011-start.json 2> /tmp/fc011-start.stderr; then
+            echo "Local Supabase startup failed. Sanitized CLI diagnostic follows:"
             sed -E 's/(ANON_KEY|PUBLISHABLE_KEY|SERVICE_ROLE_KEY|JWT_SECRET|POSTGRES_PASSWORD)[=:][^ ,]+/\1=[REDACTED]/g' /tmp/fc011-start.stderr
-            echo "Sanitized native startup stdout diagnostic:"
             if [ -s /tmp/fc011-start.json ]; then
-              # JSON may contain generated keys; redact secret-like values before printing.
               sed -E 's/("(anon_key|publishable_key|service_role_key|jwt_secret|postgres_password|password|token)"[[:space:]]*:[[:space:]]*")[^"]*"/\1[REDACTED]"/Ig; s/(ANON_KEY|PUBLISHABLE_KEY|SERVICE_ROLE_KEY|JWT_SECRET|POSTGRES_PASSWORD)[=:][^ ,]+/\1=[REDACTED]/g' /tmp/fc011-start.json
-            else
-              echo "No stdout diagnostic was produced."
             fi
             exit 1
           fi
-          npx --yes supabase@2.119.0 status --output-format json > /tmp/fc011-status.json
-          node -e "const s=require('/tmp/fc011-status.json'); if (!s.env?.API_URL || !(s.env?.ANON_KEY || s.env?.PUBLISHABLE_KEY) || !s.env?.SERVICE_ROLE_KEY) { console.error('Local API/Auth keys missing from CLI status output'); process.exit(1) } console.log('Local API endpoint and local-only keys discovered; values withheld.')"
+          npx --yes supabase@2.119.0 status --output json > /tmp/fc011-status.json
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const raw = JSON.parse(fs.readFileSync('/tmp/fc011-status.json', 'utf8'));
+          const candidates = [raw.env, raw].filter(Boolean);
+          const pick = (...keys) => {
+            for (const key of keys) {
+              for (const value of candidates) if (value && value[key]) return value[key];
+            }
+            return undefined;
+          };
+          const normalized = {
+            env: {
+              API_URL: pick('API_URL', 'api_url'),
+              ANON_KEY: pick('ANON_KEY', 'anon_key'),
+              PUBLISHABLE_KEY: pick('PUBLISHABLE_KEY', 'publishable_key'),
+              SERVICE_ROLE_KEY: pick('SERVICE_ROLE_KEY', 'service_role_key')
+            },
+            endpoints: raw.endpoints ?? raw.ENDPOINTS ?? {}
+          };
+          if (!normalized.env.API_URL || !(normalized.env.ANON_KEY || normalized.env.PUBLISHABLE_KEY) || !normalized.env.SERVICE_ROLE_KEY) {
+            console.error('Local API/Auth keys missing from standard Supabase CLI status output');
+            process.exit(1);
+          }
+          fs.writeFileSync('/tmp/fc011-status-normalized.json', JSON.stringify(normalized));
+          console.log('Local API endpoint and local-only keys discovered; values withheld.');
+          NODE
 
       - name: Test Mailpit OTP extraction fixtures
         run: node --test scripts/fc011-otp-extract.test.mjs
 
       - name: Exercise real local Auth OTP and captured email
-        run: node scripts/fc011-local-auth-smoke.mjs /tmp/fc011-status.json
+        run: node scripts/fc011-local-auth-smoke.mjs /tmp/fc011-status-normalized.json
 
       - name: Stop and destroy ephemeral local stack
         if: always()
-        env:
-          SUPABASE_EXPERIMENTAL_STACK: '1'
         run: |
           if [ -d /tmp/fc011-supabase ]; then
             cd /tmp/fc011-supabase
-            npx --yes supabase@2.119.0 stack stop --all || true
-            npx --yes supabase@2.119.0 stack destroy --yes || true
+            npx --yes supabase@2.119.0 stop --no-backup || true
           fi
