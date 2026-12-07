@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/fc011-native-auth.yml'
       - 'scripts/fc011-local-auth-smoke.mjs'
+      - 'scripts/fc011-otp-extract.mjs'
+      - 'scripts/fc011-otp-extract.test.mjs'
 
 permissions:
   contents: read
