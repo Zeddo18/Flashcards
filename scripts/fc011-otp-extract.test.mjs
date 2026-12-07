@@ -32,7 +32,7 @@ test('rejects ambiguous standalone numeric values', () => {
   }), null);
 });
 
-test('does not accept unsupported token lengths', () => {
+test('does not truncate a longer numeric run into a shorter OTP', () => {
   assert.equal(extractOtpFromMailpitMessage({
     Text: 'Your verification code is 1234567'
   }), null);
