@@ -86,12 +86,27 @@ jobs:
           node - <<'NODE'
           const fs = require('node:fs');
           const raw = JSON.parse(fs.readFileSync('/tmp/fc011-status.json', 'utf8'));
-          const candidates = [raw, raw.env, raw.API_URL ? raw : null].filter(Boolean);
-          const has = key => candidates.some(value => value && value[key]);
-          if (!has('API_URL') || !(has('ANON_KEY') || has('PUBLISHABLE_KEY')) || !has('SERVICE_ROLE_KEY')) {
+          const candidates = [raw.env, raw].filter(Boolean);
+          const pick = (...keys) => {
+            for (const key of keys) {
+              for (const value of candidates) if (value && value[key]) return value[key];
+            }
+            return undefined;
+          };
+          const normalized = {
+            env: {
+              API_URL: pick('API_URL', 'api_url'),
+              ANON_KEY: pick('ANON_KEY', 'anon_key'),
+              PUBLISHABLE_KEY: pick('PUBLISHABLE_KEY', 'publishable_key'),
+              SERVICE_ROLE_KEY: pick('SERVICE_ROLE_KEY', 'service_role_key')
+            },
+            endpoints: raw.endpoints ?? raw.ENDPOINTS ?? {}
+          };
+          if (!normalized.env.API_URL || !(normalized.env.ANON_KEY || normalized.env.PUBLISHABLE_KEY) || !normalized.env.SERVICE_ROLE_KEY) {
             console.error('Local API/Auth keys missing from standard Supabase CLI status output');
             process.exit(1);
           }
+          fs.writeFileSync('/tmp/fc011-status-normalized.json', JSON.stringify(normalized));
           console.log('Local API endpoint and local-only keys discovered; values withheld.');
           NODE
 
@@ -99,12 +114,10 @@ jobs:
         run: node --test scripts/fc011-otp-extract.test.mjs
 
       - name: Exercise real local Auth OTP and captured email
-        run: node scripts/fc011-local-auth-smoke.mjs /tmp/fc011-status.json
+        run: node scripts/fc011-local-auth-smoke.mjs /tmp/fc011-status-normalized.json
 
       - name: Stop and destroy ephemeral local stack
         if: always()
-        env:
-          SUPABASE_EXPERIMENTAL_STACK: '1'
         run: |
           if [ -d /tmp/fc011-supabase ]; then
             cd /tmp/fc011-supabase
