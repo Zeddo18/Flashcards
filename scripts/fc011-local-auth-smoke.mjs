@@ -81,9 +81,9 @@ try {
   // The hosted Flashcards Auth setting uses an eight-digit OTP, while a fresh
   // local Supabase stack may default to six. Accept either valid configured
   // length; the Auth verify endpoint remains the authority on validity.
-  const token = content.match(/(?:^|\\D)(\\d{6}|\\d{8})(?:\\D|$)/m)?.[1];
+  const token = content.match(/(?:^|\D)(\d{6}|\d{8})(?:\D|$)/m)?.[1];
   if (!token) {
-    const digitRunLengths = [...content.matchAll(/\\d+/g)].map(match => match[0].length);
+    const digitRunLengths = [...content.matchAll(/\d+/g)].map(match => match[0].length);
     console.error('OTP extraction diagnostics (no message contents or digits):', {
       messageBodyKeys: Object.keys(detail.body),
       digitRunLengths
