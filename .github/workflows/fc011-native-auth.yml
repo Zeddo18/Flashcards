@@ -76,10 +76,15 @@ jobs:
           SUPABASE_EXPERIMENTAL_STACK: '1'
         run: |
           cd /tmp/fc011-supabase
-          npx --yes supabase@2.119.0 start \
+          if ! npx --yes supabase@2.119.0 start \
             --runtime native \
             --exclude studio,analytics,functions,storage,realtime \
-            --output-format json > /tmp/fc011-start.json
+            --output-format json > /tmp/fc011-start.json 2> /tmp/fc011-start.stderr; then
+            echo "Native Supabase startup failed. Sanitized CLI diagnostic follows:"
+            # Do not print generated local keys or environment values.
+            sed -E 's/(ANON_KEY|PUBLISHABLE_KEY|SERVICE_ROLE_KEY|JWT_SECRET|POSTGRES_PASSWORD)[=:][^ ,]+/\1=[REDACTED]/g' /tmp/fc011-start.stderr
+            exit 1
+          fi
           npx --yes supabase@2.119.0 status --output-format json > /tmp/fc011-status.json
           node -e "const s=require('/tmp/fc011-status.json'); if (!s.env?.API_URL || !(s.env?.ANON_KEY || s.env?.PUBLISHABLE_KEY) || !s.env?.SERVICE_ROLE_KEY) { console.error('Local API/Auth keys missing from CLI status output'); process.exit(1) } console.log('Local API endpoint and local-only keys discovered; values withheld.')"
 
