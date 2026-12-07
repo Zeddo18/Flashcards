@@ -55,6 +55,9 @@ jobs:
           npx --yes supabase@2.119.0 status --output-format json > /tmp/fc011-status.json
           node -e "const s=require('/tmp/fc011-status.json'); if (!s.env?.API_URL || !(s.env?.ANON_KEY || s.env?.PUBLISHABLE_KEY) || !s.env?.SERVICE_ROLE_KEY) { console.error('Local API/Auth keys missing from CLI status output'); process.exit(1) } console.log('Local API endpoint and local-only keys discovered; values withheld.')"
 
+      - name: Test Mailpit OTP extraction fixtures
+        run: node --test scripts/fc011-otp-extract.test.mjs
+
       - name: Exercise real local Auth OTP and captured email
         run: node scripts/fc011-local-auth-smoke.mjs /tmp/fc011-status.json
 
