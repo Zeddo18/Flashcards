@@ -74,18 +74,15 @@ try {
   const emailText = await rendered.text();
   const { extractOtpFromMailpitMessage } = await import('./fc011-otp-extract.mjs');
   const token = extractOtpFromMailpitMessage({ Text: emailText });
-  if (!token) {
-    // Safe diagnostics only: no message body, code, URL, or recipient is logged.
-    console.error('Mailpit text-body diagnostics:', {
-      contentType: rendered.headers.get('content-type'),
-      bodyLength: emailText.length,
-      digitRunLengths: (emailText.match(/[0-9]+/g) ?? []).map(run => run.length),
-      containsCodeLabel: /code|otp|token|verification/i.test(emailText),
-      // Redact every digit before printing so template wording/placement can
-      // be diagnosed without exposing the OTP, IDs, dates, or email address.
-      redactedBody: emailText.replace(/[0-9]+/g, match => `[digits:${match.length}]`).slice(0, 1200)
-    });
-  }
+  // Always emit a digit-redacted template preview before verification.
+  // This lets us identify the exact OTP wording/placement even when a
+  // plausible-looking but incorrect numeric run was extracted.
+  console.log('Mailpit template diagnostics (all digit runs redacted):', {
+    contentType: rendered.headers.get('content-type'),
+    bodyLength: emailText.length,
+    digitRunLengths: (emailText.match(/[0-9]+/g) ?? []).map(run => run.length),
+    redactedBody: emailText.replace(/[0-9]+/g, match => `[digits:${match.length}]`).slice(0, 1200)
+  });
   assert.ok(token, 'Could not locate an unambiguous six- or eight-digit OTP in the latest Mailpit text body');
   console.log('PASS: Auth email captured locally by Mailpit (message contents withheld)');
 
