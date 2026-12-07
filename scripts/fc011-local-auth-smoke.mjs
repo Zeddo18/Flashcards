@@ -66,7 +66,18 @@ try {
   assert.ok(id, 'Mailpit message ID missing');
   const detail = await request(`${mailpitUrl.replace(/\/$/, '')}/api/v1/message/${encodeURIComponent(id)}`);
   assert.equal(detail.response.ok, true, 'Could not retrieve captured OTP email');
-  const content = [detail.body.Text, detail.body.HTML, detail.body.text, detail.body.html].filter(Boolean).join('\n');
+  // Mailpit versions return message bodies either as strings or nested objects
+  // (for example Text.Body / HTML.Body). Walk only the captured message payload;
+  // never print the message body, OTP, or verification URL to the Actions log.
+  function collectStrings(value, output = []) {
+    if (typeof value === 'string') output.push(value);
+    else if (Array.isArray(value)) value.forEach(item => collectStrings(item, output));
+    else if (value && typeof value === 'object') {
+      for (const child of Object.values(value)) collectStrings(child, output);
+    }
+    return output;
+  }
+  const content = collectStrings(detail.body).join('\n');
   const token = content.match(/(?:^|\D)(\d{6})(?:\D|$)/m)?.[1];
   assert.ok(token, 'Could not locate six-digit OTP in local captured email');
   console.log('PASS: Auth email captured locally by Mailpit (message contents withheld)');
