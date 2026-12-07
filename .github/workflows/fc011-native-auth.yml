@@ -43,6 +43,32 @@ jobs:
           mkdir -p /tmp/fc011-supabase
           cd /tmp/fc011-supabase
           npx --yes supabase@2.119.0 init
+          # The default local Auth email template is a magic link. Flashcards'
+          # client explicitly verifies numeric email OTPs, so configure this
+          # disposable local stack to render {{ .Token }} in the message body.
+          mkdir -p supabase/templates
+          cat > supabase/templates/magic_link.html <<'EOF'
+          <h2>Your Flashcards sign-in code</h2>
+          <p>Enter this code in Flashcards to sign in:</p>
+          <h1>{{ .Token }}</h1>
+          <p>This code expires shortly and can only be used once.</p>
+          EOF
+          cat > supabase/templates/confirmation.html <<'EOF'
+          <h2>Confirm your Flashcards sign-in code</h2>
+          <p>Enter this code in Flashcards to finish creating your account:</p>
+          <h1>{{ .Token }}</h1>
+          <p>This code expires shortly and can only be used once.</p>
+          EOF
+          cat >> supabase/config.toml <<'EOF'
+
+          [auth.email.template.magic_link]
+          subject = "Your Flashcards sign-in code"
+          content_path = "./supabase/templates/magic_link.html"
+
+          [auth.email.template.confirmation]
+          subject = "Confirm your Flashcards sign-in code"
+          content_path = "./supabase/templates/confirmation.html"
+          EOF
           npx --yes supabase@2.119.0 stack --help
 
       - name: Start isolated local Supabase Auth stack (no Docker)
