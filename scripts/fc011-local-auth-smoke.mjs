@@ -66,30 +66,11 @@ try {
   assert.ok(id, 'Mailpit message ID missing');
   const detail = await request(`${mailpitUrl.replace(/\/$/, '')}/api/v1/message/${encodeURIComponent(id)}`);
   assert.equal(detail.response.ok, true, 'Could not retrieve captured OTP email');
-  // Mailpit versions return message bodies either as strings or nested objects
-  // (for example Text.Body / HTML.Body). Walk only the captured message payload;
-  // never print the message body, OTP, or verification URL to the Actions log.
-  function collectStrings(value, output = []) {
-    if (typeof value === 'string') output.push(value);
-    else if (Array.isArray(value)) value.forEach(item => collectStrings(item, output));
-    else if (value && typeof value === 'object') {
-      for (const child of Object.values(value)) collectStrings(child, output);
-    }
-    return output;
-  }
-  const content = collectStrings(detail.body).join('\n');
-  // The hosted Flashcards Auth setting uses an eight-digit OTP, while a fresh
-  // local Supabase stack may default to six. Accept either valid configured
-  // length; the Auth verify endpoint remains the authority on validity.
-  const token = content.match(/(?:^|\D)(\d{6}|\d{8})(?:\D|$)/m)?.[1];
-  if (!token) {
-    const digitRunLengths = [...content.matchAll(/\d+/g)].map(match => match[0].length);
-    console.error('OTP extraction diagnostics (no message contents or digits):', {
-      messageBodyKeys: Object.keys(detail.body),
-      digitRunLengths
-    });
-  }
-  assert.ok(token, 'Could not locate a six- or eight-digit OTP in local captured email');
+  // Parse only Mailpit's documented Text/HTML body fields. Never search
+  // message metadata (IDs, timestamps, headers) for numeric OTP candidates.
+  const { extractOtpFromMailpitMessage } = await import('./fc011-otp-extract.mjs');
+  const token = extractOtpFromMailpitMessage(detail.body);
+  assert.ok(token, 'Could not locate an unambiguous six- or eight-digit OTP in the email body');
   console.log('PASS: Auth email captured locally by Mailpit (message contents withheld)');
 
   const verified = await request(`${apiUrl}/auth/v1/verify`, {
