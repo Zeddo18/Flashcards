@@ -80,7 +80,10 @@ try {
       contentType: rendered.headers.get('content-type'),
       bodyLength: emailText.length,
       digitRunLengths: (emailText.match(/[0-9]+/g) ?? []).map(run => run.length),
-      containsCodeLabel: /code|otp|token|verification/i.test(emailText)
+      containsCodeLabel: /code|otp|token|verification/i.test(emailText),
+      // Redact every digit before printing so template wording/placement can
+      // be diagnosed without exposing the OTP, IDs, dates, or email address.
+      redactedBody: emailText.replace(/[0-9]+/g, match => `[digits:${match.length}]`).slice(0, 1200)
     });
   }
   assert.ok(token, 'Could not locate an unambiguous six- or eight-digit OTP in the latest Mailpit text body');
