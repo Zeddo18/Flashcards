@@ -64,12 +64,15 @@ try {
   assert.ok(message, 'OTP email was not captured by local Mailpit');
   const id = message.ID ?? message.Id ?? message.id;
   assert.ok(id, 'Mailpit message ID missing');
-  const detail = await request(`${mailpitUrl.replace(/\/$/, '')}/api/v1/message/${encodeURIComponent(id)}`);
-  assert.equal(detail.response.ok, true, 'Could not retrieve captured OTP email');
-  // Parse only Mailpit's documented Text/HTML body fields. Never search
-  // message metadata (IDs, timestamps, headers) for numeric OTP candidates.
+  // Mailpit's dedicated rendered-text endpoint returns only the message body,
+  // excluding IDs, timestamps, headers, and other numeric metadata.
+  const rendered = await fetch(`${mailpitUrl.replace(/\/$/, '')}/view/${encodeURIComponent(id)}.txt`, {
+    signal: AbortSignal.timeout(15000)
+  });
+  assert.equal(rendered.ok, true, 'Could not retrieve captured OTP email text body');
+  const emailText = await rendered.text();
   const { extractOtpFromMailpitMessage } = await import('./fc011-otp-extract.mjs');
-  const token = extractOtpFromMailpitMessage(detail.body);
+  const token = extractOtpFromMailpitMessage({ Text: emailText });
   assert.ok(token, 'Could not locate an unambiguous six- or eight-digit OTP in the email body');
   console.log('PASS: Auth email captured locally by Mailpit (message contents withheld)');
 
