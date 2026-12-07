@@ -78,8 +78,18 @@ try {
     return output;
   }
   const content = collectStrings(detail.body).join('\n');
-  const token = content.match(/(?:^|\D)(\d{6})(?:\D|$)/m)?.[1];
-  assert.ok(token, 'Could not locate six-digit OTP in local captured email');
+  // The hosted Flashcards Auth setting uses an eight-digit OTP, while a fresh
+  // local Supabase stack may default to six. Accept either valid configured
+  // length; the Auth verify endpoint remains the authority on validity.
+  const token = content.match(/(?:^|\D)(\d{6}|\d{8})(?:\D|$)/m)?.[1];
+  if (!token) {
+    const digitRunLengths = [...content.matchAll(/\d+/g)].map(match => match[0].length);
+    console.error('OTP extraction diagnostics (no message contents or digits):', {
+      messageBodyKeys: Object.keys(detail.body),
+      digitRunLengths
+    });
+  }
+  assert.ok(token, 'Could not locate a six- or eight-digit OTP in local captured email');
   console.log('PASS: Auth email captured locally by Mailpit (message contents withheld)');
 
   const verified = await request(`${apiUrl}/auth/v1/verify`, {
