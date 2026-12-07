@@ -1,28 +1,26 @@
-// Extract only from Mailpit's parsed message body fields. Metadata is never
-// searched for numeric tokens.
+// Extract only from Mailpit's parsed message body fields. Metadata is never searched.
 export function extractOtpFromMailpitMessage(message) {
   const text = typeof message?.Text === 'string' ? message.Text : '';
   const html = typeof message?.HTML === 'string' ? message.HTML : '';
   const htmlText = html
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[^>]*>[^]*?<\/style>/gi, ' ')
+    .replace(/<script[^>]*>[^]*?<\/script>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#([0-9]+);/g, (_, code) => String.fromCodePoint(Number(code)))
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>');
-  const body = [text, htmlText].filter(Boolean).join('\n');
+  const body = [text, htmlText].filter(Boolean).join(' ');
   if (!body) return null;
 
-  // Eight digits are checked first, and strict digit boundaries prevent
-  // truncating a 7-, 9-, or longer digit run into a valid-looking OTP.
-  const codePattern = String.raw`(?<!\d)(\d{8}|\d{6})(?!\d)`;
-  const contextual = body.match(new RegExp(String.raw`(?:code|otp|token|verification code)\D{0,40}` + codePattern + String.raw`, 'i'))
-    ?? body.match(new RegExp(codePattern + String.raw`\D{0,40}(?:is your|as your|verification)\s*(?:code|otp|token)`, 'i'));
-  if (contextual) return contextual[1];
+  // Match an explicitly labelled OTP, with exact digit-run boundaries.
+  const labelled = body.match(/(?:code|otp|token|verification code)[^0-9]{0,40}([0-9]{8}|[0-9]{6})(?![0-9])/i)
+    ?? body.match(/(?<![0-9])([0-9]{8}|[0-9]{6})[^0-9]{0,40}(?:is your|as your|verification)[^a-z]*(?:code|otp|token)/i);
+  if (labelled) return labelled[1];
 
-  const standalonePattern = new RegExp(String.raw`(?:^|\n|\s)` + codePattern + String.raw`(?=$|\n|\s)`, 'g');
-  const candidates = [...body.matchAll(standalonePattern)].map(match => match[1]);
+  // Otherwise accept exactly one 6- or 8-digit run in the body.
+  const runs = body.match(/[0-9]+/g) ?? [];
+  const candidates = runs.filter(run => run.length === 6 || run.length === 8);
   return candidates.length === 1 ? candidates[0] : null;
 }
