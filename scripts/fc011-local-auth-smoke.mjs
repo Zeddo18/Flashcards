@@ -78,7 +78,7 @@ try {
     return output;
   }
   const content = collectStrings(detail.body).join('\n');
-  const token = content.match(/(?:^|\\D)(\\d{6})(?:\\D|$)/m)?.[1];
+  const token = content.match(/(?:^|\D)(\d{6})(?:\D|$)/m)?.[1];
   assert.ok(token, 'Could not locate six-digit OTP in local captured email');
   console.log('PASS: Auth email captured locally by Mailpit (message contents withheld)');
 
