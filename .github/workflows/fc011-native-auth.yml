@@ -100,7 +100,10 @@ jobs:
               PUBLISHABLE_KEY: pick('PUBLISHABLE_KEY', 'publishable_key'),
               SERVICE_ROLE_KEY: pick('SERVICE_ROLE_KEY', 'service_role_key')
             },
-            endpoints: raw.endpoints ?? raw.ENDPOINTS ?? {}
+            endpoints: {
+              ...(raw.endpoints ?? raw.ENDPOINTS ?? {}),
+              INBUCKET_URL: pick('INBUCKET_URL', 'inbucket_url', 'MAILPIT_URL', 'mailpit_url')
+            }
           };
           if (!normalized.env.API_URL || !(normalized.env.ANON_KEY || normalized.env.PUBLISHABLE_KEY) || !normalized.env.SERVICE_ROLE_KEY) {
             console.error('Local API/Auth keys missing from standard Supabase CLI status output');
