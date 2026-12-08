@@ -11,20 +11,8 @@ const anonKey = env.ANON_KEY ?? env.PUBLISHABLE_KEY;
 const serviceKey = env.SERVICE_ROLE_KEY;
 assert.ok(apiUrl && anonKey && serviceKey, 'Local API URL and local-only keys are required');
 
-function findUrl(value, keyHint = '') {
-  if (typeof value === 'string') {
-    return /mailpit|mail_ui|inbucket/i.test(keyHint) && /^https?:\/\//.test(value) ? value : null;
-  }
-  if (!value || typeof value !== 'object') return null;
-  for (const [key, child] of Object.entries(value)) {
-    const hint = /mailpit|mail_ui|inbucket/i.test(key) ? key : keyHint;
-    const found = findUrl(child, hint);
-    if (found) return found;
-  }
-  return null;
-}
-const mailpitUrl = findUrl(status.endpoints) ?? findUrl(status);
-assert.ok(mailpitUrl, 'Mailpit URL was not present in local Supabase status output');
+const inbucketUrl = status.endpoints?.INBUCKET_URL ?? status.endpoints?.inbucket_url;
+assert.ok(inbucketUrl, 'Inbucket URL was not present in local Supabase status output');
 
 const headers = { apikey: anonKey, 'content-type': 'application/json' };
 const email = `fc011-${randomUUID()}@example.test`;
@@ -52,39 +40,31 @@ try {
   assert.equal(otp.response.ok, true, `Local OTP request failed: HTTP ${otp.response.status} ${otp.text.slice(0, 300)}`);
   console.log('PASS: local Auth accepted OTP request for synthetic address');
 
+  const mailbox = email.split('@')[0];
   let message = null;
   for (let attempt = 0; attempt < 12; attempt++) {
-    const inbox = await request(`${mailpitUrl.replace(/\/$/, '')}/api/v1/messages?limit=50`);
-    assert.equal(inbox.response.ok, true, `Mailpit API unavailable: HTTP ${inbox.response.status}`);
-    const items = inbox.body.messages ?? inbox.body.Messages ?? [];
-    message = items.find(item => JSON.stringify(item.To ?? item.to ?? []).toLowerCase().includes(email.toLowerCase()));
+    const inbox = await request(`${inbucketUrl.replace(/\/$/, '')}/api/v1/mailbox/${encodeURIComponent(mailbox)}`);
+    assert.equal(inbox.response.ok, true, `Inbucket mailbox API unavailable: HTTP ${inbox.response.status}`);
+    const items = Array.isArray(inbox.body) ? inbox.body : [];
+    message = items.at(-1) ?? null;
     if (message) break;
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
-  assert.ok(message, 'OTP email was not captured by local Mailpit');
-  const id = message.ID ?? message.Id ?? message.id;
-  assert.ok(id, 'Mailpit message ID missing');
-  // This ephemeral stack is newly created for this job and receives only this
-  // one synthetic OTP email. Mailpit's documented "latest" rendered-text route
-  // avoids relying on an ID field from version-specific list response shapes.
-  const rendered = await fetch(`${mailpitUrl.replace(/\/$/, '')}/view/latest.txt`, {
-    signal: AbortSignal.timeout(15000)
-  });
-  assert.equal(rendered.ok, true, `Could not retrieve latest Mailpit text body: HTTP ${rendered.status}`);
-  const emailText = await rendered.text();
+  assert.ok(message?.id, 'OTP email was not captured in the synthetic Inbucket mailbox');
+  const detail = await request(`${inbucketUrl.replace(/\/$/, '')}/api/v1/mailbox/${encodeURIComponent(mailbox)}/${encodeURIComponent(message.id)}`);
+  assert.equal(detail.response.ok, true, `Could not retrieve Inbucket message body: HTTP ${detail.response.status}`);
+  const emailText = detail.body?.body?.text ?? '';
+  const emailHtml = detail.body?.body?.html ?? '';
   const { extractOtpFromMailpitMessage } = await import('./fc011-otp-extract.mjs');
-  const token = extractOtpFromMailpitMessage({ Text: emailText });
-  // Always emit a digit-redacted template preview before verification.
-  // This lets us identify the exact OTP wording/placement even when a
-  // plausible-looking but incorrect numeric run was extracted.
-  console.log('Mailpit template diagnostics (all digit runs redacted):', {
-    contentType: rendered.headers.get('content-type'),
-    bodyLength: emailText.length,
-    digitRunLengths: (emailText.match(/[0-9]+/g) ?? []).map(run => run.length),
-    redactedBody: emailText.replace(/[0-9]+/g, match => `[digits:${match.length}]`).slice(0, 1200)
+  const token = extractOtpFromMailpitMessage({ Text: emailText, HTML: emailHtml });
+  // Emit only digit-redacted template text; never expose the OTP or email address.
+  console.log('Inbucket template diagnostics (all digit runs redacted):', {
+    bodyLength: emailText.length + emailHtml.length,
+    digitRunLengths: [...emailText, ...emailHtml].join('').match(/[0-9]+/g)?.map(run => run.length) ?? [],
+    redactedBody: [emailText, emailHtml].join('\n').replace(/[0-9]+/g, match => `[digits:${match.length}]`).slice(0, 1200)
   });
-  assert.ok(token, 'Could not locate an unambiguous six- or eight-digit OTP in the latest Mailpit text body');
-  console.log('PASS: Auth email captured locally by Mailpit (message contents withheld)');
+  assert.ok(token, 'Could not locate an unambiguous six- or eight-digit OTP in the Inbucket email body');
+  console.log('PASS: Auth email captured locally by Inbucket (message contents withheld)');
 
   const verified = await request(`${apiUrl}/auth/v1/verify`, {
     method: 'POST',
