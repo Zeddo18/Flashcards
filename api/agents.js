@@ -72,7 +72,7 @@ async function requestJson(url, options = {}) {
   return { response, data, text };
 }
 async function supabaseRequest(cfg, token, path, options = {}) {
-  return requestJson(cfg.url + path, {
+  return requestJson(cfg.url + '/rest/v1' + path, {
     method: options.method || 'GET',
     headers: {
       apikey: cfg.key,
