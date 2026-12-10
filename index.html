@@ -2544,7 +2544,7 @@ Cloud.onAuth(u => {
   $("nDecks").textContent = decks.length;
   $("nNotes").textContent = notesLib.length;
   renderAuth();
-  if (!$("agentsView").classList.contains("hide")) loadAgentConversations();
+  if (typeof loadAgentConversations === "function" && !$("agentsView").classList.contains("hide")) loadAgentConversations();
   $("acctSyncState").textContent = user ? "Cloud sync not verified" : "Guest mode — saved on this device";
   $("syncNow").classList.toggle("hide", !user);
   $("uploadRecovery").classList.toggle("hide", !user);
