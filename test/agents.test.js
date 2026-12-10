@@ -31,7 +31,11 @@ function mockFetch(routes) {
   global.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), options });
     const result = await routes(String(url), options, calls);
-    return result instanceof Response ? result : Response.json(result.body, { status: result.status || 200 });
+    if (result instanceof Response) return result;
+    if (result && Object.prototype.hasOwnProperty.call(result, 'body')) {
+      return Response.json(result.body, { status: result.status || 200 });
+    }
+    return Response.json(result, { status: 200 });
   };
   return { calls, restore() { global.fetch = original; } };
 }
