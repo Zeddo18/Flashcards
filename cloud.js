@@ -297,6 +297,44 @@
     return data;
   }
 
+  async function agentRequest(method, query, body) {
+    if (!client || !user || !user.id) throw new Error("Sign in to use Flush agents.");
+    const expectedUserId = user.id;
+    const sessionResult = await client.auth.getSession();
+    const session = sessionResult && sessionResult.data && sessionResult.data.session;
+    if (sessionResult?.error || !session?.access_token || session.user?.id !== expectedUserId) {
+      throw new Error("Your session is unavailable. Please sign in again.");
+    }
+    const suffix = query ? "?" + new URLSearchParams(query).toString() : "";
+    const response = await fetch("/api/agents" + suffix, {
+      method,
+      cache: "no-store",
+      headers: {
+        authorization: "Bearer " + session.access_token,
+        ...(body ? { "content-type": "application/json" } : {})
+      },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    let payload = null;
+    try { payload = await response.json(); } catch {}
+    if (!response.ok) throw new Error(payload?.error || "Agent request failed.");
+    if (!user || user.id !== expectedUserId) throw new Error("Account changed. The response was not applied.");
+    return payload;
+  }
+  function listAgentConversations() { return agentRequest("GET"); }
+  function getAgentConversation(conversationId) {
+    return agentRequest("GET", { conversation_id: conversationId });
+  }
+  function createAgentConversation(agentId, title) {
+    return agentRequest("POST", null, { action: "create", agentId, title });
+  }
+  function sendAgentMessage(conversationId, text) {
+    return agentRequest("POST", null, { action: "message", conversationId, text });
+  }
+  function deleteAgentConversation(conversationId) {
+    return agentRequest("POST", null, { action: "delete", conversationId });
+  }
+
   function makeSlug() {
     const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
     if (!globalThis.crypto || typeof globalThis.crypto.getRandomValues !== "function") {
@@ -324,6 +362,7 @@
     publishDeck, unpublishDeck, getPublicDeck,
     listMyNotes, upsertNote, deleteNote, bulkUpsertNotes,
     listMyStudyHistoryDevices, upsertMyStudyHistoryDevice,
+    listAgentConversations, getAgentConversation, createAgentConversation, sendAgentMessage, deleteAgentConversation,
     uuid, resolveVersion
   };
 })();
