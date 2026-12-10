@@ -92,3 +92,17 @@ The UI is not considered live until the migration is applied to the intended Sup
 - The API reserves per-user request quota before inserting a message, avoiding database writes for quota-rejected requests.
 
 The Quiz Coach uses one-question-at-a-time practice and gives feedback after an answer. Structured multi-question quiz sessions, score persistence, and automatic study-record updates remain future work.
+
+
+## FC-012D — Study Planner and Progress Analyst
+
+- Study Planner and Progress Analyst can receive an optional, user-authorized progress snapshot.
+- The workspace displays an unchecked opt-in checkbox. Progress is not sent unless the user checks it.
+- The snapshot is computed from the current signed-in account's local study history and existing spaced-repetition card state.
+- The snapshot contains aggregate review totals, rating counts, recall rate, study streaks, seven-day activity, bounded deck summaries, and due/learned card counts.
+- It does not include card fronts/backs, note text, email addresses, or account identifiers.
+- The API accepts this snapshot only for Study Planner and Progress Analyst, enforces a 5 KB limit and validates its shape before writing the user's message.
+- The snapshot is included in the Gemini system context as untrusted user-authorized data. Agents must not invent missing statistics or claim to schedule calendar events.
+- No study history, card schedule, deck, or note is modified by either agent.
+
+The snapshot is supplied by the browser and is not an authoritative server-side audit record. It is intended to help the user's own agent respond with relevant advice, not to enforce permissions or determine rewards.
