@@ -106,3 +106,17 @@ The Quiz Coach uses one-question-at-a-time practice and gives feedback after an 
 - No study history, card schedule, deck, or note is modified by either agent.
 
 The snapshot is supplied by the browser and is not an authoritative server-side audit record. It is intended to help the user's own agent respond with relevant advice, not to enforce permissions or determine rewards.
+
+
+## FC-012E — Deck Builder draft workflow
+
+- Deck Builder conversations can attach one saved note or deck. The server verifies ownership and loads the source using the signed-in user's token.
+- A dedicated \`generate_cards\` action uses Gemini JSON output and a bounded request count (3–30 cards).
+- Model output is parsed and validated server-side. Cards with unsupported fields, invalid lengths, duplicate questions, or unusable content are discarded; at least three distinct cards are required.
+- Each accepted card contains only the existing Flush \`front\` and \`back\` fields plus an optional topic label for draft organization.
+- The UI shows an editable draft. Users can edit question, answer and topic, remove individual cards, change the deck name, discard the draft, or explicitly save it.
+- Saving creates a normal Flush deck with the established \`{ front, back }\` card format. The existing spaced-repetition engine remains responsible for scheduling.
+- Generated cards are never automatically inserted into a deck. User approval is required.
+- Draft edits are held in the browser until the user saves. The conversation records the generation request and summary; a saved deck is the durable copy.
+
+The model does not choose arbitrary tools or write to Supabase decks. Existing deck sync is invoked only after the user presses **Save as deck**.
