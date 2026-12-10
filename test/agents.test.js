@@ -192,6 +192,6 @@ test('agent workspace is present, responsive, and renders model text without HTM
   assert.match(html, /id="agentCompose"/);
   assert.match(html, /id="agentDeleteChat"/);
   assert.match(html, /@media\s*\(max-width:760px\)[\s\S]*agent-layout/);
-  assert.match(html, /document\\.createTextNode\\(message\\.content\\)/);
-  assert.doesNotMatch(html, /innerHTML\\s*=\\s*[^;]*message\\.content/);
+  assert.match(html, /document\.createTextNode\(message\.content\)/);
+  assert.doesNotMatch(html, /innerHTML\s*=\s*[^;]*message\.content/);
 });
