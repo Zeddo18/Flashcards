@@ -331,6 +331,9 @@
       ...(contextType && contextId ? { contextType, contextId } : {})
     });
   }
+  function handoffAgentConversation(conversationId, targetAgentId) {
+    return agentRequest("POST", null, { action: "handoff", conversationId, targetAgentId });
+  }
   function generateAgentCards(conversationId, text, count) {
     return agentRequest("POST", null, {
       action: "generate_cards", conversationId, text, count
