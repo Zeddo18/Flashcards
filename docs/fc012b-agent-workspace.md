@@ -120,3 +120,18 @@ The snapshot is supplied by the browser and is not an authoritative server-side 
 - Draft edits are held in the browser until the user saves. The conversation records the generation request and summary; a saved deck is the durable copy.
 
 The model does not choose arbitrary tools or write to Supabase decks. Existing deck sync is invoked only after the user presses **Save as deck**.
+
+
+## FC-012F — Coordinated agent handoffs and conversation continuity
+
+- A signed-in user can explicitly hand off a conversation to a different one of the five agents.
+- The UI asks for confirmation before creating a new target-agent conversation.
+- The API verifies ownership of the source conversation and reads only the latest eight messages using the current user's token.
+- A bounded transcript (maximum 3,500 characters) is saved as handoff context on the new conversation. The database column enforces a 4,000-character maximum.
+- The receiving agent gets the transcript as untrusted background context, separate from its fixed system instructions and the learner's new message.
+- When both agents support study-source attachments (Deck Builder, Personal Tutor, Quiz Coach), the source note/deck reference is carried over. Planner and Analyst handoffs do not carry note/deck references.
+- The original conversation remains unchanged. Handoff creates a separate conversation, and users can return to either one.
+- Self-handoffs, unsupported target agents, empty source conversations and inaccessible source conversations are rejected.
+- No agent is allowed to execute another agent's tools or mutate study records through a handoff.
+
+This is a user-initiated context transfer, not autonomous multi-agent execution. There is no background agent chain, hidden delegation, or automatic external action.
