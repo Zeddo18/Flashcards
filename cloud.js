@@ -325,8 +325,11 @@
   function getAgentConversation(conversationId) {
     return agentRequest("GET", { conversation_id: conversationId });
   }
-  function createAgentConversation(agentId, title) {
-    return agentRequest("POST", null, { action: "create", agentId, title });
+  function createAgentConversation(agentId, title, contextType, contextId) {
+    return agentRequest("POST", null, {
+      action: "create", agentId, title,
+      ...(contextType && contextId ? { contextType, contextId } : {})
+    });
   }
   function sendAgentMessage(conversationId, text) {
     return agentRequest("POST", null, { action: "message", conversationId, text });
