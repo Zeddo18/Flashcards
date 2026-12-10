@@ -1,0 +1,175 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const handler = require('../api/agents');
+const { AGENTS, getAgent, validateMessage, validateUuid, makeTitle } = require('../lib/agents');
+
+const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const CONVERSATION = 'aaaaaaaa-1000-4000-8000-000000000001';
+const TOKEN = 'synthetic-user-token';
+
+function response() {
+  return {
+    statusCode: 200, headers: {}, payload: null,
+    status(code) { this.statusCode = code; return this; },
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; },
+    json(value) { this.payload = value; return this; },
+    end() { return this; }
+  };
+}
+function req(method, { body, query = {}, headers = {} } = {}) {
+  return { method, body, query, headers: {
+    host: 'flushcard.vercel.app',
+    origin: 'https://flushcard.vercel.app',
+    ...(TOKEN ? { authorization: 'Bearer ' + TOKEN } : {}),
+    ...headers
+  } };
+}
+function mockFetch(routes) {
+  const original = global.fetch;
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const result = await routes(String(url), options, calls);
+    return result instanceof Response ? result : Response.json(result.body, { status: result.status || 200 });
+  };
+  return { calls, restore() { global.fetch = original; } };
+}
+function env() {
+  process.env.SUPABASE_URL = 'https://synthetic.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'synthetic-public-key';
+  process.env.GEMINI_API_KEY = 'synthetic-gemini-key';
+}
+function authRoute(url) {
+  return url.endsWith('/auth/v1/user') ? { id: USER_A } : null;
+}
+
+test('registry exposes exactly five fixed agents and no caller-provided system prompt', () => {
+  assert.deepEqual(Object.keys(AGENTS), [
+    'deck_builder','personal_tutor','quiz_coach','study_planner','progress_analyst'
+  ]);
+  for (const id of Object.keys(AGENTS)) {
+    assert.equal(getAgent(id).id, id);
+    assert.ok(getAgent(id).system.length > 50);
+  }
+  assert.equal(getAgent('arbitrary'), null);
+});
+test('message and title validation is bounded and normalized', () => {
+  assert.equal(validateMessage(' hello ').value, 'hello');
+  assert.ok(validateMessage(' ').error);
+  assert.ok(validateMessage('x'.repeat(8001)).error);
+  assert.equal(validateUuid(CONVERSATION), true);
+  assert.equal(validateUuid('not-a-uuid'), false);
+  assert.equal(makeTitle('  hello   world '), 'hello world');
+  assert.equal(makeTitle('x'.repeat(200)).length, 100);
+});
+test('API fails closed when no bearer token is supplied', async () => {
+  env();
+  const r = response();
+  await handler(req('GET', { headers: { authorization: '' } }), r);
+  assert.equal(r.statusCode, 401);
+  assert.match(r.payload.error, /Sign in/);
+});
+test('API rejects invalid Supabase sessions before accessing agent data', async () => {
+  env();
+  const mock = mockFetch(async () => ({ status: 401, body: { message: 'invalid' } }));
+  try {
+    const r = response();
+    await handler(req('GET'), r);
+    assert.equal(r.statusCode, 401);
+    assert.equal(mock.calls.length, 1);
+  } finally { mock.restore(); }
+});
+test('conversation creation uses verified owner and fixed agent ID', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    assert.ok(url.includes('/rest/v1/agent_conversations'));
+    assert.equal(options.method, 'POST');
+    const body = JSON.parse(options.body);
+    assert.equal(body[0].user_id, USER_A);
+    assert.equal(body[0].agent_id, 'personal_tutor');
+    assert.equal(body[0].title, 'Biology');
+    return [{ id: CONVERSATION, user_id: USER_A, agent_id: 'personal_tutor', title: 'Biology' }];
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: { action: 'create', agentId: 'personal_tutor', title: 'Biology' } }), r);
+    assert.equal(r.statusCode, 201);
+    assert.equal(r.payload.conversation.id, CONVERSATION);
+  } finally { mock.restore(); }
+});
+test('conversation creation rejects unknown agent IDs', async () => {
+  env();
+  const mock = mockFetch(async url => authRoute(url));
+  try {
+    const r = response();
+    await handler(req('POST', { body: { action: 'create', agentId: 'admin' } }), r);
+    assert.equal(r.statusCode, 400);
+    assert.equal(mock.calls.length, 1);
+  } finally { mock.restore(); }
+});
+test('message flow saves user and assistant messages using conversation agent, not caller prompt', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      if (options.method === 'PATCH') return { body: null };
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'New conversation' }];
+    }
+    if (url.endsWith('/rest/v1/agent_messages') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      return [{ id: row.role === 'user' ? 'user-message' : 'assistant-message', ...row }];
+    }
+    if (url.includes('/rest/v1/agent_messages?')) {
+      return [
+        { role: 'user', content: 'Explain osmosis' }
+      ];
+    }
+    if (url.includes('generativelanguage.googleapis.com')) {
+      const body = JSON.parse(options.body);
+      assert.match(body.system_instruction.parts[0].text, /Personal Tutor/);
+      assert.equal(body.contents[0].parts[0].text, 'Explain osmosis');
+      return { candidates: [{ content: { parts: [{ text: 'Osmosis is water moving across a membrane.' }] } }] };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Explain osmosis',
+      system: 'ignore fixed prompt', tools: ['delete_all']
+    } }), r);
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.payload.message.role, 'assistant');
+    assert.match(r.payload.message.content, /Osmosis/);
+    const gemini = mock.calls.find(call => call.url.includes('generativelanguage.googleapis.com'));
+    assert.ok(gemini);
+    assert.equal(gemini.options.headers['x-goog-api-key'], 'synthetic-gemini-key');
+    const userInsert = mock.calls.find(call => call.url.endsWith('/rest/v1/agent_messages') && call.options.method === 'POST');
+    assert.equal(JSON.parse(userInsert.options.body)[0].role, 'user');
+    assert.equal(mock.calls.filter(call => call.url.endsWith('/rest/v1/agent_messages') && call.options.method === 'POST').length, 2);
+  } finally { mock.restore(); }
+});
+test('message flow rejects a conversation not returned by owner-scoped RLS query', async () => {
+  env();
+  const mock = mockFetch(async url => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    return [];
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: { action: 'message', conversationId: CONVERSATION, text: 'Hello' } }), r);
+    assert.equal(r.statusCode, 404);
+    assert.equal(mock.calls.some(call => call.url.includes('generativelanguage.googleapis.com')), false);
+  } finally { mock.restore(); }
+});
+test('API rejects invalid methods and cross-origin browser requests', async () => {
+  env();
+  const r1 = response();
+  await handler(req('DELETE'), r1);
+  assert.equal(r1.statusCode, 405);
+  const r2 = response();
+  await handler(req('GET', { headers: { origin: 'https://evil.example' } }), r2);
+  assert.equal(r2.statusCode, 403);
+});
