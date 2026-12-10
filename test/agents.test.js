@@ -394,3 +394,99 @@ test('agent workspace requires explicit opt-in before sending study progress to 
   assert.match(html, /buildAgentStudySnapshot/);
   assert.match(html, /Cloud\.sendAgentMessage\(conversationId, text, studyData\)/);
 });
+
+
+test('Deck Builder creates a bounded, deduplicated draft from the owner-verified saved note', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'deck_builder', title: 'New conversation', context_type: 'note', context_id: CONVERSATION }];
+    }
+    if (url.includes('/rest/v1/notes?')) {
+      assert.match(url, /user_id=eq\./);
+      return [{ id: CONVERSATION, title: 'Cell Biology', md: 'Mitochondria produce ATP. The nucleus stores genetic material. Ribosomes synthesize proteins.' }];
+    }
+    if (url.includes('generativelanguage.googleapis.com')) {
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.generationConfig.responseMimeType, 'application/json');
+      assert.match(payload.contents[0].parts[0].text, /STUDY SOURCE/);
+      return { candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [
+        { front: 'What is the main function of mitochondria?', back: 'They produce ATP through cellular respiration.', topic: 'Organelles' },
+        { front: 'What does the nucleus store?', back: 'The cell genetic material.', topic: 'Organelles' },
+        { front: 'What do ribosomes synthesize?', back: 'Proteins.', topic: 'Protein synthesis' },
+        { front: ' What is the main function of mitochondria? ', back: 'Duplicate wording.', topic: 'Duplicate' },
+        { front: 'Which instruction is valid?', back: 'A source-supported answer.', topic: 'Other', unexpected: true }
+      ] }) }] } }] };
+    }
+    if (url.endsWith('/rest/v1/agent_messages')) return { body: null };
+    if (url.includes('/rest/v1/agent_conversations?') && options.method === 'PATCH') return { body: null };
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'generate_cards', conversationId: CONVERSATION, text: 'Make clear biology cards', count: 12
+    } }), r);
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.payload.cards.length, 3);
+    assert.deepEqual(r.payload.cards.map(card => card.topic), ['Organelles', 'Organelles', 'Protein synthesis']);
+    assert.ok(r.payload.cards.every(card => Object.keys(card).every(key => ['front','back','topic'].includes(key))));
+    assert.match(r.payload.summary, /3 flashcards/);
+  } finally { mock.restore(); }
+});
+
+test('Deck Builder refuses to generate cards without an attached saved source', async () => {
+  env();
+  const mock = mockFetch(async url => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'deck_builder', title: 'Draft', context_type: null, context_id: null }];
+    }
+    throw new Error('No source lookup, message write, or AI request is expected.');
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'generate_cards', conversationId: CONVERSATION, text: 'Generate cards'
+    } }), r);
+    assert.equal(r.statusCode, 400);
+    assert.equal(mock.calls.some(call => call.url.includes('generativelanguage.googleapis.com')), false);
+    assert.equal(mock.calls.some(call => call.url.endsWith('/rest/v1/agent_messages')), false);
+  } finally { mock.restore(); }
+});
+
+test('Deck Builder rejects malformed model JSON without persisting a draft', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'deck_builder', title: 'Draft', context_type: 'note', context_id: CONVERSATION }];
+    }
+    if (url.includes('/rest/v1/notes?')) return [{ id: CONVERSATION, title: 'Biology', md: 'Enough source material for a test.' }];
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return { candidates: [{ content: { parts: [{ text: 'not valid JSON' }] } }] };
+    }
+    throw new Error('No conversation messages should be written for malformed AI output.');
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'generate_cards', conversationId: CONVERSATION, text: 'Generate cards'
+    } }), r);
+    assert.equal(r.statusCode, 502);
+    assert.equal(mock.calls.some(call => call.url.endsWith('/rest/v1/agent_messages')), false);
+  } finally { mock.restore(); }
+});
+
+test('Deck Builder draft UI supports editing, removing, and explicit deck saving', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="agentGenerateCards"/);
+  assert.match(html, /id="agentDraftPanel"/);
+  assert.match(html, /id="agentDraftCards"/);
+  assert.match(html, /id="agentSaveDraft"/);
+  assert.match(html, /agentDraftCards\[index\]\.front = front\.value/);
+  assert.match(html, /agentDraftCards\[index\]\.back = back\.value/);
+  assert.match(html, /agentDraftCards\.splice\(index, 1\)/);
+  assert.match(html, /pushDeck\(deck\)/);
+});
