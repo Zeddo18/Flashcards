@@ -58,6 +58,10 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/study-history-sync.sql
       - name: Check exact-slug public-deck RPC privacy contract
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/public-deck-rpc.sql
+      - name: Apply FC-012A agent conversation migration to disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202612110001_fc012a_agent_conversations.sql
+      - name: Check persistent agent conversation account isolation
+        run: psql -X -v ON_ERROR_STOP=1 -f test/db/agent-security.sql
       - name: Set up isolated synthetic profile/signup fixture
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/fc010d-profile-fixture.sql
       - name: Apply FC-010D proposal to disposable PostgreSQL only
