@@ -490,3 +490,92 @@ test('Deck Builder draft UI supports editing, removing, and explicit deck saving
   assert.match(html, /agentDraftCards\.splice\(index, 1\)/);
   assert.match(html, /pushDeck\(deck\)/);
 });
+
+
+test('agent handoff creates a new target conversation with bounded prior context and owner scope', async () => {
+  env();
+  const TARGET = 'bbbbbbbb-1000-4000-8000-000000000002';
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'Biology', context_type: 'note', context_id: CONVERSATION }];
+    }
+    if (url.includes('/rest/v1/agent_messages?')) {
+      assert.match(url, /user_id=eq\./);
+      return [
+        { role: 'user', content: 'Explain mitochondria.' },
+        { role: 'assistant', content: 'They produce ATP.' }
+      ];
+    }
+    if (url.endsWith('/rest/v1/agent_conversations') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      assert.equal(row.user_id, USER_A);
+      assert.equal(row.agent_id, 'quiz_coach');
+      assert.equal(row.context_type, 'note');
+      assert.equal(row.context_id, CONVERSATION);
+      assert.match(row.handoff_context, /Learner: Explain mitochondria/);
+      assert.match(row.handoff_context, /Agent: They produce ATP/);
+      assert.ok(row.handoff_context.length <= 4000);
+      return [{ id: TARGET, ...row }];
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'handoff', conversationId: CONVERSATION, targetAgentId: 'quiz_coach'
+    } }), r);
+    assert.equal(r.statusCode, 201);
+    assert.equal(r.payload.conversation.id, TARGET);
+    assert.equal(r.payload.carriedStudySource, true);
+  } finally { mock.restore(); }
+});
+
+test('agent handoff rejects an inaccessible source conversation and does not create a target', async () => {
+  env();
+  const mock = mockFetch(async url => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) return [];
+    throw new Error('No history or insert should be attempted.');
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'handoff', conversationId: CONVERSATION, targetAgentId: 'study_planner'
+    } }), r);
+    assert.equal(r.statusCode, 404);
+    assert.equal(mock.calls.some(call => call.url.endsWith('/rest/v1/agent_conversations')), false);
+  } finally { mock.restore(); }
+});
+
+test('agent handoff rejects empty conversations and self-handoffs', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'Tutor', context_type: null, context_id: null }];
+    }
+    if (url.includes('/rest/v1/agent_messages?')) return [];
+    throw new Error('No target conversation should be created.');
+  });
+  try {
+    const self = response();
+    await handler(req('POST', { body: {
+      action: 'handoff', conversationId: CONVERSATION, targetAgentId: 'personal_tutor'
+    } }), self);
+    assert.equal(self.statusCode, 400);
+    const empty = response();
+    await handler(req('POST', { body: {
+      action: 'handoff', conversationId: CONVERSATION, targetAgentId: 'quiz_coach'
+    } }), empty);
+    assert.equal(empty.statusCode, 422);
+  } finally { mock.restore(); }
+});
+
+test('agent workspace exposes an explicit handoff control and asks for confirmation', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="agentHandoffTarget"/);
+  assert.match(html, /id="agentHandoff"/);
+  assert.match(html, /handoffAgentConversation/);
+  assert.match(html, /Create a new conversation with this agent using the recent messages as context/);
+});
