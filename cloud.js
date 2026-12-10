@@ -331,8 +331,11 @@
       ...(contextType && contextId ? { contextType, contextId } : {})
     });
   }
-  function sendAgentMessage(conversationId, text) {
-    return agentRequest("POST", null, { action: "message", conversationId, text });
+  function sendAgentMessage(conversationId, text, studyData) {
+    return agentRequest("POST", null, {
+      action: "message", conversationId, text,
+      ...(studyData ? { studyData } : {})
+    });
   }
   function deleteAgentConversation(conversationId) {
     return agentRequest("POST", null, { action: "delete", conversationId });
