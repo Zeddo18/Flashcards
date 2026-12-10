@@ -195,3 +195,37 @@ test('FC-010D synthetic fixture and regressions prove signup trigger and profile
   assert.ok(setup >= 0 && setup < apply && apply < verify);
 });
 
+
+
+test('FC-012A agent migration uses owner-scoped RLS and a composite owner foreign key', () => {
+  const migration = read('supabase/migrations/202612110001_fc012a_agent_conversations.sql');
+  const checks = read('test/db/agent-security.sql');
+  assert.match(migration, /CREATE TABLE public\.agent_conversations/);
+  assert.match(migration, /CREATE TABLE public\.agent_messages/);
+  assert.match(migration, /FOREIGN KEY \(conversation_id, user_id\)[\s\S]*REFERENCES public\.agent_conversations \(id, user_id\)/);
+  assert.match(migration, /ENABLE ROW LEVEL SECURITY/g);
+  assert.match(migration, /REVOKE ALL PRIVILEGES[\s\S]*FROM PUBLIC, anon, authenticated/);
+  assert.match(migration, /CREATE POLICY "read own agent conversations"[\s\S]*auth\.uid\(\)/);
+  assert.match(migration, /CREATE POLICY "read own agent messages"[\s\S]*auth\.uid\(\)/);
+  assert.doesNotMatch(migration, /service_role|DROP TABLE|TRUNCATE TABLE|public\.profiles/i);
+  assert.match(workflow, /-f supabase\/migrations\/202612110001_fc012a_agent_conversations\.sql/);
+  assert.match(workflow, /-f test\/db\/agent-security\.sql/);
+  assert.match(checks, /A created B conversation/);
+  assert.match(checks, /B saw A agent conversations or messages/);
+});
+
+test('agent API exposes fixed roles, requires bearer auth, and persists owner-bound conversations', () => {
+  const api = read('api/agents.js');
+  const registry = read('lib/agents.js');
+  const client = read('cloud.js');
+  assert.match(api, /auth\/v1\/user/);
+  assert.match(api, /authorization: 'Bearer ' \+ token/);
+  assert.match(api, /\/rest\/v1/);
+  assert.match(api, /getAgent\(conversation\.agent_id\)/);
+  assert.doesNotMatch(api, /service_role|SUPABASE_SERVICE_ROLE_KEY/);
+  for (const id of ['deck_builder','personal_tutor','quiz_coach','study_planner','progress_analyst']) {
+    assert.ok(registry.includes(id));
+  }
+  assert.match(client, /listAgentConversations/);
+  assert.match(client, /sendAgentMessage/);
+});
