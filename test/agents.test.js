@@ -325,7 +325,7 @@ test('Study Planner receives only an explicitly supplied, bounded study summary'
     if (url.includes('/rest/v1/agent_messages?')) return [{ role: 'user', content: 'Plan my week' }];
     if (url.includes('generativelanguage.googleapis.com')) {
       const payload = JSON.parse(options.body);
-      const prompt = payload.system_instruction.parts[0].text;
+      const prompt = payload.system_instruction?.parts?.[0]?.text || payload.contents?.[0]?.parts?.[0]?.text || '';
       assert.match(prompt, /Study Planner/);
       assert.match(prompt, /LEARNER STUDY SUMMARY/);
       assert.match(prompt, /"dueCards":8/);
