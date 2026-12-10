@@ -78,3 +78,17 @@ The main Flush navigation now includes an AI Agents workspace. It provides:
 The browser uses the authenticated Cloud agent methods. Account changes invalidate pending UI work through generation and user-ID checks.
 
 The UI is not considered live until the migration is applied to the intended Supabase project and the Vercel server-side environment is configured. Preview deployments can build successfully while the API still returns a configuration or missing-table error.
+
+
+## FC-012C — Tutor and Quiz Coach study-source grounding
+
+- Personal Tutor and Quiz Coach conversations may be linked to one saved note or deck.
+- The browser sends only the source type and ID; the server re-reads the source from Supabase using the authenticated user's token and an owner-filtered query.
+- Source content is never accepted directly from the browser request, preventing a caller from substituting another user's source text.
+- Note content and a bounded set of deck cards are added to the Gemini system context as untrusted reference material.
+- Source text is limited to 20,000 characters; deck extraction is limited to 150 cards and bounded front/back fields.
+- The selected source reference is stored on the conversation so it is reloaded for later turns.
+- Source access is re-checked on every message. If the note/deck is deleted or no longer visible, the agent fails closed.
+- The API reserves per-user request quota before inserting a message, avoiding database writes for quota-rejected requests.
+
+The Quiz Coach uses one-question-at-a-time practice and gives feedback after an answer. Structured multi-question quiz sessions, score persistence, and automatic study-record updates remain future work.
