@@ -2044,6 +2044,7 @@ function setAgentBusy(value) {
   $("agentSend").disabled = value || !activeAgentConversationId;
   $("agentNewChat").disabled = value || !user;
   $("agentDeleteChat").disabled = value || !activeAgentConversationId;
+  $("agentHandoff").disabled = value || !activeAgentConversationId;
   $("agentInput").disabled = value || !activeAgentConversationId;
   $("agentSend").textContent = value ? "Thinking…" : "Send";
 }
@@ -2270,6 +2271,39 @@ $("agentCompose").addEventListener("submit", async event => {
     }
   } finally { setAgentBusy(false); }
 });
+$("agentHandoff").onclick = async () => {
+  if (!user || !activeAgentConversationId || agentRequestBusy) return;
+  const targetAgentId = $("agentHandoffTarget").value;
+  if (!targetAgentId) {
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = "Choose the agent you want to continue with.";
+    return;
+  }
+  if (targetAgentId === activeAgentId) {
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = "Choose a different agent for the handoff.";
+    return;
+  }
+  if (!confirm("Create a new conversation with this agent using the recent messages as context?")) return;
+  const accountId = user.id;
+  const sourceConversationId = activeAgentConversationId;
+  setAgentBusy(true);
+  try {
+    const result = await Cloud.handoffAgentConversation(sourceConversationId, targetAgentId);
+    if (!user || user.id !== accountId) return;
+    agentConversations.unshift(result.conversation);
+    $("agentHandoffTarget").value = "";
+    await openAgentConversation(result.conversation.id);
+  } catch (error) {
+    if (user && user.id === accountId) {
+      $("agentWelcome").classList.remove("hide");
+      $("agentWelcome").textContent = error.message;
+    }
+  } finally {
+    setAgentBusy(false);
+    $("agentHandoffTarget").value = "";
+  }
+};
 $("agentDeleteChat").onclick = async () => {
   if (!user || !activeAgentConversationId || agentRequestBusy) return;
   if (!confirm("Delete this conversation and all its messages?")) return;
