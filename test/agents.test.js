@@ -669,8 +669,8 @@ test('Phase G full study journey: Deck Builder -> Tutor -> Quiz Coach -> Analyst
       const payload = JSON.parse(options.body);
       const prompt = payload.system_instruction.parts[0].text;
       if (payload.generationConfig.responseMimeType === 'application/json') {
-        assert.match(prompt, /Deck Builder/);
-        assert.match(payload.contents[0].parts[0].text, /Cell Biology/);
+        assert.match(prompt, /Create 3 high-quality flashcards/);
+        assert.match(prompt, /Cell Biology/);
         return { candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [
           { front: 'What do mitochondria produce?', back: 'ATP through cellular respiration.', topic: 'Organelles' },
           { front: 'What does the nucleus store?', back: 'DNA.', topic: 'Cell structure' },
