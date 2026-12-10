@@ -174,7 +174,7 @@ function validateProgressContext(value, agentId) {
   }
   if (!Array.isArray(value.weekly) || value.weekly.length > 7 ||
       !value.weekly.every(day => isRecord(day) && typeof day.date === 'string' &&
-        /^\\d{4}-\\d{2}-\\d{2}$/.test(day.date) && typeof day.label === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(day.date) && typeof day.label === 'string' &&
         day.label.length <= 3 && number(day.reviews))) {
     const error = new Error('Weekly study activity is invalid.');
     error.status = 400;
