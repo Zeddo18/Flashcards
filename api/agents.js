@@ -512,7 +512,7 @@ async function handoffConversation(res, cfg, token, user, body) {
   const target = getAgent(body.targetAgentId);
   if (!target) return json(res, 400, { error: 'Choose one of the five Flush agents.' });
   const sourceResult = await supabaseRequest(cfg, token, query('agent_conversations', {
-    select: 'id,agent_id,title,context_type,context_id',
+    select: 'id,agent_id,title,context_type,context_id,handoff_context',
     id: 'eq.' + body.conversationId, user_id: 'eq.' + user.id, limit: '1'
   }));
   if (!sourceResult.response.ok) return json(res, 502, { error: 'Could not load the current conversation.' });
@@ -557,7 +557,7 @@ async function generateCardsForConversation(res, cfg, token, user, body) {
   if (prompt.error) return json(res, 400, { error: prompt.error });
   const requested = Number.isInteger(body.count) ? Math.max(3, Math.min(30, body.count)) : 12;
   const lookup = await supabaseRequest(cfg, token, query('agent_conversations', {
-    select: 'id,agent_id,title,context_type,context_id',
+    select: 'id,agent_id,title,context_type,context_id,handoff_context',
     id: 'eq.' + body.conversationId,
     user_id: 'eq.' + user.id,
     limit: '1'
