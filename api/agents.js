@@ -10,6 +10,7 @@ const HISTORY_LIMIT = 20;
 const WINDOW_MS = 60 * 60 * 1000;
 const REQUESTS_PER_WINDOW = 30;
 const MAX_INFLIGHT_PER_USER = 2;
+const MAX_BUCKETS = 5000;
 const buckets = new Map();
 
 function json(res, status, payload) {
@@ -29,7 +30,11 @@ function bearer(req) {
 }
 function parseBody(req) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
-    return isRecord(req.body) ? req.body : null;
+    if (!isRecord(req.body)) return null;
+    try {
+      if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > MAX_BODY_BYTES) return null;
+    } catch { return null; }
+    return req.body;
   }
   if (typeof req.body !== 'string') return null;
   if (Buffer.byteLength(req.body, 'utf8') > MAX_BODY_BYTES) return null;
@@ -43,6 +48,12 @@ function parseBody(req) {
 function quota(userId, now = Date.now()) {
   let state = buckets.get(userId);
   if (!state || now - state.started >= WINDOW_MS) {
+    if (!state && buckets.size >= MAX_BUCKETS) {
+      for (const [key, value] of buckets) {
+        if (now - value.started >= WINDOW_MS && value.inflight === 0) buckets.delete(key);
+      }
+      if (buckets.size >= MAX_BUCKETS) return { allowed: false, retryAfter: 60 };
+    }
     state = { started: now, count: 0, inflight: 0 };
     buckets.set(userId, state);
   }
