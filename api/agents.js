@@ -219,7 +219,7 @@ async function handleGet(req, res, cfg, token, user) {
   const result = await supabaseRequest(
     cfg, token,
     query('agent_conversations', {
-      select: 'id,agent_id,title,created_at,updated_at',
+      select: 'id,agent_id,title,context_type,context_id,created_at,updated_at',
       user_id: 'eq.' + user.id,
       order: 'updated_at.desc',
       limit: '50'
@@ -290,40 +290,51 @@ async function sendMessage(req, res, cfg, token, user, body) {
   const agent = getAgent(conversation.agent_id);
   if (!agent) return json(res, 409, { error: 'This conversation uses an unavailable agent.' });
 
-  const inserted = await supabaseRequest(cfg, token, '/agent_messages', {
-    method: 'POST',
-    prefer: 'return=representation',
-    body: [{ conversation_id: conversation.id, user_id: user.id, role: 'user', content: checked.value }]
-  });
-  if (!inserted.response.ok || !Array.isArray(inserted.data) || !inserted.data[0]) {
-    return json(res, 502, { error: 'Could not save your message.' });
+  // Verify and load the saved source before writing the user's message.
+  let studyContext;
+  try {
+    studyContext = await loadStudyContext(
+      cfg, token, user, conversation.context_type, conversation.context_id
+    );
+  } catch (error) {
+    return json(res, Number.isInteger(error.status) ? error.status : 502,
+      { error: error.message || 'Could not load the attached study source.' });
   }
 
-  const historyResult = await supabaseRequest(
-    cfg, token,
-    query('agent_messages', {
-      select: 'role,content',
-      conversation_id: 'eq.' + conversation.id,
-      user_id: 'eq.' + user.id,
-      order: 'created_at.desc',
-      limit: String(HISTORY_LIMIT)
-    })
-  );
-  if (!historyResult.response.ok) return json(res, 502, { error: 'Your message was saved, but conversation history could not be loaded.' });
-
+  // Reserve quota before any message write so rejected requests cannot fill the database.
   const hold = quota(user.id);
   if (!hold.allowed) {
     res.setHeader('Retry-After', String(hold.retryAfter));
-    return json(res, 429, { error: 'You have reached the agent request limit. Please try again later.', saved: true });
+    return json(res, 429, { error: 'You have reached the agent request limit. Please try again later.' });
   }
 
   try {
+    const inserted = await supabaseRequest(cfg, token, '/agent_messages', {
+      method: 'POST',
+      prefer: 'return=representation',
+      body: [{ conversation_id: conversation.id, user_id: user.id, role: 'user', content: checked.value }]
+    });
+    if (!inserted.response.ok || !Array.isArray(inserted.data) || !inserted.data[0]) {
+      return json(res, 502, { error: 'Could not save your message.' });
+    }
+
+    const historyResult = await supabaseRequest(
+      cfg, token,
+      query('agent_messages', {
+        select: 'role,content',
+        conversation_id: 'eq.' + conversation.id,
+        user_id: 'eq.' + user.id,
+        order: 'created_at.desc',
+        limit: String(HISTORY_LIMIT)
+      })
+    );
+    if (!historyResult.response.ok) {
+      return json(res, 502, { error: 'Your message was saved, but conversation history could not be loaded.' });
+    }
+
     const messages = (Array.isArray(historyResult.data) ? historyResult.data : [])
       .reverse()
       .filter(item => item && (item.role === 'user' || item.role === 'assistant') && typeof item.content === 'string');
-    const studyContext = await loadStudyContext(
-      cfg, token, user, conversation.context_type, conversation.context_id
-    );
     const reply = await generateReply(cfg, agent, messages, studyContext);
     const savedReply = await supabaseRequest(cfg, token, '/agent_messages', {
       method: 'POST',
