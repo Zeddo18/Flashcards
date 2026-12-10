@@ -1178,7 +1178,7 @@ button,select,input,textarea,label{touch-action:manipulation}
           <button class="agent-choice" data-agent="progress_analyst"><strong>Progress Analyst</strong><small>Understand your study progress</small></button>
         </div>
         <div class="row tight"><button class="p" id="agentNewChat" type="button" style="width:100%">+ New conversation</button></div>
-        <div class="field" id="agentSourceField" style="margin-top:12px"><label for="agentSourceSelect">Study material (optional)</label><select id="agentSourceSelect"><option value="">No attached source</option></select><p class="agent-muted">Personal Tutor and Quiz Coach can use one saved note or deck as reference.</p></div>
+        <div class="field" id="agentSourceField" class="hide" style="margin-top:12px"><label for="agentSourceSelect">Study material (optional)</label><select id="agentSourceSelect"><option value="">No attached source</option></select><p class="agent-muted">Personal Tutor and Quiz Coach can use one saved note or deck as reference.</p></div>
         <div class="agent-history" id="agentHistory"><h3>Recent conversations</h3><p class="agent-muted">Sign in to load your conversations.</p></div>
       </aside>
       <section class="agent-chat" aria-label="Agent conversation">
@@ -2015,7 +2015,11 @@ async function openAgentConversation(conversationId) {
     if (!meta) throw new Error("This conversation uses an unsupported agent.");
     renderAgentChoices();
     $("agentChatTitle").textContent = meta.name;
-    $("agentChatSubtitle").textContent = meta.description;
+    $("agentChatSubtitle").textContent = meta.description +
+      (result.conversation.context_type ? " · Using attached " + result.conversation.context_type : "");
+    $("agentSourceField").classList.toggle("hide", !["personal_tutor", "quiz_coach"].includes(activeAgentId));
+    refreshAgentSourceOptions();
+    if (result.conversation.context_type && result.conversation.context_id) $("agentSourceSelect").value = result.conversation.context_type + ":" + result.conversation.context_id;
     $("agentCompose").classList.remove("hide");
     $("agentLoginNotice").classList.add("hide");
     $("agentDeleteChat").disabled = false;
@@ -2064,8 +2068,10 @@ document.querySelectorAll("[data-agent]").forEach(button => {
     renderAgentChoices();
     $("agentChatTitle").textContent = AGENT_META[activeAgentId].name;
     $("agentChatSubtitle").textContent = AGENT_META[activeAgentId].description;
-    $("agentSourceField").classList.toggle("hide", !["personal_tutor", "quiz_coach"].includes(activeAgentId));
+    const supportsSource = ["personal_tutor", "quiz_coach"].includes(activeAgentId);
+    $("agentSourceField").classList.toggle("hide", !supportsSource);
     refreshAgentSourceOptions();
+    if (!supportsSource) $("agentSourceSelect").value = "";
     $("agentMessages").classList.add("hide");
     $("agentWelcome").classList.remove("hide");
     $("agentWelcome").textContent = "Start a new conversation with " + AGENT_META[activeAgentId].name + ".";
