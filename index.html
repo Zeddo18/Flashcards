@@ -1191,6 +1191,17 @@ button,select,input,textarea,label{touch-action:manipulation}
       <section class="agent-chat" aria-label="Agent conversation">
         <div class="agent-chat-head">
           <div><h3 id="agentChatTitle">Choose an agent</h3><p class="agent-muted" id="agentChatSubtitle">Your study assistant is ready.</p></div>
+          <div class="row tight" style="gap:8px;align-items:center">
+            <select id="agentHandoffTarget" aria-label="Choose another agent" style="max-width:190px">
+              <option value="">Hand off to…</option>
+              <option value="deck_builder">Deck Builder</option>
+              <option value="personal_tutor">Personal Tutor</option>
+              <option value="quiz_coach">Quiz Coach</option>
+              <option value="study_planner">Study Planner</option>
+              <option value="progress_analyst">Progress Analyst</option>
+            </select>
+            <button id="agentHandoff" class="sm" type="button" disabled>Hand off</button>
+          </div>
           <button id="agentDeleteChat" class="danger sm" type="button" disabled>Delete chat</button>
         </div>
         <div class="agent-lock" id="agentLoginNotice"><strong>Sign in to use AI Agents</strong><p class="agent-muted">Your conversations are saved to your Flush account so you can return later.</p><button class="p" id="agentSignIn" type="button">Sign in</button></div>
