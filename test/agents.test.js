@@ -276,13 +276,13 @@ test('tutor supplies the verified saved note to Gemini as untrusted study contex
   } finally { mock.restore(); }
 });
 
-test('study source attachments are rejected for agents outside tutor and quiz coach', async () => {
+test('study source attachments are rejected for agents outside Deck Builder, Tutor and Quiz Coach', async () => {
   env();
   const mock = mockFetch(async url => authRoute(url));
   try {
     const r = response();
     await handler(req('POST', { body: {
-      action: 'create', agentId: 'deck_builder',
+      action: 'create', agentId: 'study_planner',
       contextType: 'note', contextId: CONVERSATION
     } }), r);
     assert.equal(r.statusCode, 400);
