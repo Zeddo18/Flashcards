@@ -1901,6 +1901,7 @@ const AGENT_META = {
 };
 let agentConversations = [], activeAgentId = null, activeAgentConversationId = null;
 let agentRequestBusy = false, agentViewGeneration = 0;
+let agentDraftCards = [];
 
 function agentNode(tag, className, text) {
   const el = document.createElement(tag);
@@ -1944,6 +1945,43 @@ function buildAgentStudySnapshot() {
     decks: summary.decks.slice(0, 30).map(deck => ({ name: String(deck.deckName || "Untitled").slice(0, 100), reviews: deck.reviews, recallRate: deck.recallRate })),
     dueDecks };
 }
+function renderAgentDraft(cards) {
+  agentDraftCards = cards.map(card => ({ front: card.front, back: card.back, topic: card.topic || "" }));
+  const host = $("agentDraftCards");
+  host.replaceChildren();
+  $("agentDraftCount").textContent = agentDraftCards.length + " cards";
+  $("agentDraftPanel").classList.toggle("hide", !agentDraftCards.length);
+  agentDraftCards.forEach((card, index) => {
+    const item = agentNode("article", "agent-draft-card");
+    item.appendChild(agentNode("p", "agent-muted", "Card " + (index + 1) + (card.topic ? " · " + card.topic : "")));
+    const frontLabel = agentNode("label", "", "Question");
+    const front = agentNode("textarea"); front.value = card.front; front.maxLength = 400;
+    front.addEventListener("input", () => { agentDraftCards[index].front = front.value; });
+    frontLabel.appendChild(front); item.appendChild(frontLabel);
+    const backLabel = agentNode("label", "", "Answer");
+    const back = agentNode("textarea"); back.value = card.back; back.maxLength = 1200;
+    back.addEventListener("input", () => { agentDraftCards[index].back = back.value; });
+    backLabel.appendChild(back); item.appendChild(backLabel);
+    const topicLabel = agentNode("label", "", "Topic (optional)");
+    const topic = agentNode("input"); topic.value = card.topic; topic.maxLength = 80;
+    topic.addEventListener("input", () => { agentDraftCards[index].topic = topic.value; });
+    topicLabel.appendChild(topic); item.appendChild(topicLabel);
+    const remove = agentNode("button", "sm", "Remove card"); remove.type = "button";
+    remove.addEventListener("click", () => { agentDraftCards.splice(index, 1); renderAgentDraft(agentDraftCards); });
+    item.appendChild(remove); host.appendChild(item);
+  });
+}
+function setAgentModeControls(agentId, conversation) {
+  const supportsSource = ["deck_builder", "personal_tutor", "quiz_coach"].includes(agentId);
+  $("agentSourceField").classList.toggle("hide", !supportsSource);
+  $("agentProgressField").classList.toggle("hide", !["study_planner", "progress_analyst"].includes(agentId));
+  $("agentGeneratePanel").classList.toggle("hide", agentId !== "deck_builder" || !conversation || !conversation.context_type);
+  refreshAgentSourceOptions();
+  $("agentShareProgress").checked = false;
+  if (conversation && conversation.context_type && conversation.context_id) $("agentSourceSelect").value = conversation.context_type + ":" + conversation.context_id;
+  else if (!supportsSource) $("agentSourceSelect").value = "";
+}
+
 function renderAgentChoices() {
   document.querySelectorAll("[data-agent]").forEach(button => {
     button.classList.toggle("on", button.dataset.agent === activeAgentId);
@@ -2060,11 +2098,7 @@ async function openAgentConversation(conversationId) {
     $("agentChatTitle").textContent = meta.name;
     $("agentChatSubtitle").textContent = meta.description +
       (result.conversation.context_type ? " · Using attached " + result.conversation.context_type : "");
-    $("agentSourceField").classList.toggle("hide", !["personal_tutor", "quiz_coach"].includes(activeAgentId));
-    $("agentProgressField").classList.toggle("hide", !["study_planner", "progress_analyst"].includes(activeAgentId));
-    $("agentShareProgress").checked = false;
-    refreshAgentSourceOptions();
-    if (result.conversation.context_type && result.conversation.context_id) $("agentSourceSelect").value = result.conversation.context_type + ":" + result.conversation.context_id;
+    setAgentModeControls(activeAgentId, result.conversation);
     $("agentCompose").classList.remove("hide");
     $("agentLoginNotice").classList.add("hide");
     $("agentDeleteChat").disabled = false;
@@ -2091,9 +2125,7 @@ async function startAgentConversation() {
     $("agentChatTitle").textContent = AGENT_META[activeAgentId].name;
     $("agentChatSubtitle").textContent = AGENT_META[activeAgentId].description +
       (conversation.context_type ? " · Using attached " + conversation.context_type : "");
-    $("agentSourceField").classList.toggle("hide", !["personal_tutor", "quiz_coach"].includes(activeAgentId));
-    refreshAgentSourceOptions();
-    if (conversation.context_type && conversation.context_id) $("agentSourceSelect").value = conversation.context_type + ":" + conversation.context_id;
+    setAgentModeControls(activeAgentId, conversation);
     $("agentCompose").classList.remove("hide");
     $("agentLoginNotice").classList.add("hide");
     renderAgentMessages([]);
@@ -2113,12 +2145,8 @@ document.querySelectorAll("[data-agent]").forEach(button => {
     renderAgentChoices();
     $("agentChatTitle").textContent = AGENT_META[activeAgentId].name;
     $("agentChatSubtitle").textContent = AGENT_META[activeAgentId].description;
-    const supportsSource = ["personal_tutor", "quiz_coach"].includes(activeAgentId);
-    $("agentSourceField").classList.toggle("hide", !supportsSource);
-    $("agentProgressField").classList.toggle("hide", !["study_planner", "progress_analyst"].includes(activeAgentId));
-    $("agentShareProgress").checked = false;
-    refreshAgentSourceOptions();
-    if (!supportsSource) $("agentSourceSelect").value = "";
+    setAgentModeControls(activeAgentId, null);
+    $("agentDraftPanel").classList.add("hide");
     $("agentMessages").classList.add("hide");
     $("agentWelcome").classList.remove("hide");
     $("agentWelcome").textContent = "Start a new conversation with " + AGENT_META[activeAgentId].name + ".";
