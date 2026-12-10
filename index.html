@@ -1178,6 +1178,7 @@ button,select,input,textarea,label{touch-action:manipulation}
           <button class="agent-choice" data-agent="progress_analyst"><strong>Progress Analyst</strong><small>Understand your study progress</small></button>
         </div>
         <div class="row tight"><button class="p" id="agentNewChat" type="button" style="width:100%">+ New conversation</button></div>
+        <div class="field" id="agentSourceField" style="margin-top:12px"><label for="agentSourceSelect">Study material (optional)</label><select id="agentSourceSelect"><option value="">No attached source</option></select><p class="agent-muted">Personal Tutor and Quiz Coach can use one saved note or deck as reference.</p></div>
         <div class="agent-history" id="agentHistory"><h3>Recent conversations</h3><p class="agent-muted">Sign in to load your conversations.</p></div>
       </aside>
       <section class="agent-chat" aria-label="Agent conversation">
@@ -1886,6 +1887,19 @@ function agentNode(tag, className, text) {
   if (className) el.className = className;
   if (text !== undefined) el.textContent = text;
   return el;
+}
+function refreshAgentSourceOptions() {
+  const select = $("agentSourceSelect");
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren(new Option("No attached source", ""));
+  (notesLib || []).forEach(note => {
+    if (note && typeof note.id === "string") select.add(new Option("Note: " + String(note.title || "Untitled").slice(0, 70), "note:" + note.id));
+  });
+  (decks || []).forEach(deck => {
+    if (deck && typeof deck.id === "string") select.add(new Option("Deck: " + String(deck.name || "Untitled").slice(0, 70), "deck:" + deck.id));
+  });
+  if (Array.from(select.options).some(option => option.value === previous)) select.value = previous;
 }
 function renderAgentChoices() {
   document.querySelectorAll("[data-agent]").forEach(button => {
