@@ -107,5 +107,5 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Agent handoff context size constraint missing'; END IF;
 END $;
 
-\\echo 'FC-012F bounded handoff context schema PASS.'
-\\echo 'FC-012A synthetic agent conversation isolation PASS.'
+\echo 'FC-012F bounded handoff context schema PASS.'
+\echo 'FC-012A synthetic agent conversation isolation PASS.'
