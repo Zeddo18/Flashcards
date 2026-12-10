@@ -202,6 +202,8 @@ test('FC-012A agent migration uses owner-scoped RLS and a composite owner foreig
   const checks = read('test/db/agent-security.sql');
   assert.match(migration, /CREATE TABLE public\.agent_conversations/);
   assert.match(migration, /CREATE TABLE public\.agent_messages/);
+  assert.match(migration, /context_type text CHECK/);
+  assert.match(migration, /agent_conversations_context_pair_check/);
   assert.match(migration, /FOREIGN KEY \(conversation_id, user_id\)[\s\S]*REFERENCES public\.agent_conversations \(id, user_id\)/);
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/g);
   assert.match(migration, /REVOKE ALL PRIVILEGES[\s\S]*FROM PUBLIC, anon, authenticated/);
