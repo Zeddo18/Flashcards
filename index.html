@@ -1184,7 +1184,7 @@ button,select,input,textarea,label{touch-action:manipulation}
           <button class="agent-choice" data-agent="progress_analyst"><strong>Progress Analyst</strong><small>Understand your study progress</small></button>
         </div>
         <div class="row tight"><button class="p" id="agentNewChat" type="button" style="width:100%">+ New conversation</button></div>
-        <div class="field" id="agentSourceField" class="hide" style="margin-top:12px"><label for="agentSourceSelect">Study material (optional)</label><select id="agentSourceSelect"><option value="">No attached source</option></select><p class="agent-muted">Personal Tutor and Quiz Coach can use one saved note or deck as reference.</p></div>
+        <div class="field" id="agentSourceField" class="hide" style="margin-top:12px"><label for="agentSourceSelect">Study material (optional)</label><select id="agentSourceSelect"><option value="">No attached source</option></select><p class="agent-muted">Deck Builder, Personal Tutor and Quiz Coach can use one saved note or deck as reference.</p></div>
         <div class="field hide" id="agentProgressField" style="margin-top:12px"><label><input type="checkbox" id="agentShareProgress"> Include my study progress with messages</label><p class="agent-muted">Only a small summary of your reviews, streaks, due cards and deck progress is sent to Gemini. Leave unchecked to keep it private.</p></div>
         <div class="agent-history" id="agentHistory"><h3>Recent conversations</h3><p class="agent-muted">Sign in to load your conversations.</p></div>
       </aside>
@@ -2175,7 +2175,6 @@ $("agentGenerateCards").onclick = async () => {
     const result = await Cloud.generateAgentCards(conversationId, prompt, count);
     if (!user || user.id !== accountId || activeAgentConversationId !== conversationId) return;
     renderAgentDraft(result.cards || []);
-    $("agentDraftTitle").value = String(result.summary || "AI-generated deck").slice(0, 100);
     $("agentDraftTitle").value = "AI-generated deck";
     $("agentWelcome").classList.add("hide");
     $("agentInput").value = "";
