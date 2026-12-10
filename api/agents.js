@@ -1,0 +1,313 @@
+'use strict';
+
+const {
+  AGENTS, getAgent, validateMessage, validateUuid, makeTitle, isRecord
+} = require('../lib/agents');
+const { originMatches, applySecurityHeaders } = require('../lib/notes-security');
+
+const MAX_BODY_BYTES = 12_000;
+const HISTORY_LIMIT = 20;
+const WINDOW_MS = 60 * 60 * 1000;
+const REQUESTS_PER_WINDOW = 30;
+const MAX_INFLIGHT_PER_USER = 2;
+const buckets = new Map();
+
+function json(res, status, payload) {
+  return res.status(status).json(payload);
+}
+function config() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_ANON_KEY;
+  return url && key && process.env.GEMINI_API_KEY
+    ? { url: url.replace(/\/+$/, ''), key }
+    : null;
+}
+function bearer(req) {
+  const value = req.headers && req.headers.authorization;
+  const match = typeof value === 'string' && value.match(/^Bearer\s+([^\s]+)$/i);
+  return match ? match[1] : null;
+}
+function parseBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return isRecord(req.body) ? req.body : null;
+  }
+  if (typeof req.body !== 'string') return null;
+  if (Buffer.byteLength(req.body, 'utf8') > MAX_BODY_BYTES) return null;
+  try {
+    const value = JSON.parse(req.body);
+    return isRecord(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+function quota(userId, now = Date.now()) {
+  let state = buckets.get(userId);
+  if (!state || now - state.started >= WINDOW_MS) {
+    state = { started: now, count: 0, inflight: 0 };
+    buckets.set(userId, state);
+  }
+  if (state.count >= REQUESTS_PER_WINDOW || state.inflight >= MAX_INFLIGHT_PER_USER) {
+    return { allowed: false, retryAfter: Math.max(1, Math.ceil((state.started + WINDOW_MS - now) / 1000)) };
+  }
+  state.count++;
+  state.inflight++;
+  let released = false;
+  return {
+    allowed: true,
+    release() {
+      if (released) return;
+      released = true;
+      state.inflight = Math.max(0, state.inflight - 1);
+    }
+  };
+}
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    signal: options.signal || AbortSignal.timeout(12000)
+  });
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch {}
+  return { response, data, text };
+}
+async function supabaseRequest(cfg, token, path, options = {}) {
+  return requestJson(cfg.url + path, {
+    method: options.method || 'GET',
+    headers: {
+      apikey: cfg.key,
+      authorization: 'Bearer ' + token,
+      'content-type': 'application/json',
+      ...(options.prefer ? { prefer: options.prefer } : {})
+    },
+    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
+  });
+}
+async function verifyUser(cfg, token) {
+  const result = await requestJson(cfg.url + '/auth/v1/user', {
+    headers: { apikey: cfg.key, authorization: 'Bearer ' + token }
+  });
+  if (!result.response.ok || !result.data || typeof result.data.id !== 'string') return null;
+  return result.data;
+}
+async function generateReply(cfg, agent, messages) {
+  const contents = messages.map(item => ({
+    role: item.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: item.content }]
+  }));
+  const result = await requestJson(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent',
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-goog-api-key': process.env.GEMINI_API_KEY
+      },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: agent.system }] },
+        contents,
+        generationConfig: { maxOutputTokens: 1800, temperature: 0.4 }
+      }),
+      signal: AbortSignal.timeout(25000)
+    }
+  );
+  if (!result.response.ok) {
+    const error = new Error('The AI service could not complete this request.');
+    error.status = result.response.status === 429 ? 429 : 502;
+    throw error;
+  }
+  const text = (result.data?.candidates?.[0]?.content?.parts || [])
+    .map(part => typeof part.text === 'string' ? part.text : '')
+    .join('\n').trim();
+  if (!text || text.length > 12000) {
+    const error = new Error('The AI returned an empty or oversized response. Please try again.');
+    error.status = 502;
+    throw error;
+  }
+  return text;
+}
+function query(table, params) {
+  return '/' + table + '?' + new URLSearchParams(params).toString();
+}
+
+async function handleGet(req, res, cfg, token, user) {
+  const conversationId = req.query?.conversation_id;
+  if (conversationId !== undefined) {
+    if (!validateUuid(conversationId)) return json(res, 400, { error: 'Invalid conversation ID.' });
+    const conversation = await supabaseRequest(
+      cfg, token,
+      query('agent_conversations', {
+        select: 'id,agent_id,title,created_at,updated_at',
+        id: 'eq.' + conversationId,
+        user_id: 'eq.' + user.id,
+        limit: '1'
+      })
+    );
+    if (!conversation.response.ok) return json(res, 502, { error: 'Could not load this conversation.' });
+    const row = Array.isArray(conversation.data) ? conversation.data[0] : null;
+    if (!row) return json(res, 404, { error: 'Conversation not found.' });
+    const messages = await supabaseRequest(
+      cfg, token,
+      query('agent_messages', {
+        select: 'id,role,content,created_at',
+        conversation_id: 'eq.' + conversationId,
+        user_id: 'eq.' + user.id,
+        order: 'created_at.asc',
+        limit: '100'
+      })
+    );
+    if (!messages.response.ok) return json(res, 502, { error: 'Could not load conversation messages.' });
+    return json(res, 200, { conversation: row, messages: Array.isArray(messages.data) ? messages.data : [] });
+  }
+
+  const result = await supabaseRequest(
+    cfg, token,
+    query('agent_conversations', {
+      select: 'id,agent_id,title,created_at,updated_at',
+      user_id: 'eq.' + user.id,
+      order: 'updated_at.desc',
+      limit: '50'
+    })
+  );
+  if (!result.response.ok) return json(res, 502, { error: 'Could not load your agent conversations.' });
+  return json(res, 200, {
+    agents: Object.values(AGENTS).map(({ id, name, description }) => ({ id, name, description })),
+    conversations: Array.isArray(result.data) ? result.data : []
+  });
+}
+
+async function createConversation(req, res, cfg, token, user, body) {
+  const agent = getAgent(body.agentId);
+  if (!agent) return json(res, 400, { error: 'Choose a supported Flush agent.' });
+  const title = makeTitle(body.title);
+  const result = await supabaseRequest(cfg, token, '/agent_conversations', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: [{ user_id: user.id, agent_id: agent.id, title }]
+  });
+  if (!result.response.ok || !Array.isArray(result.data) || !result.data[0]) {
+    return json(res, 502, { error: 'Could not create this conversation.' });
+  }
+  return json(res, 201, { conversation: result.data[0] });
+}
+
+async function sendMessage(req, res, cfg, token, user, body) {
+  if (!validateUuid(body.conversationId)) return json(res, 400, { error: 'Invalid conversation ID.' });
+  const checked = validateMessage(body.text);
+  if (checked.error) return json(res, 400, { error: checked.error });
+
+  const conversationResult = await supabaseRequest(
+    cfg, token,
+    query('agent_conversations', {
+      select: 'id,agent_id,title',
+      id: 'eq.' + body.conversationId,
+      user_id: 'eq.' + user.id,
+      limit: '1'
+    })
+  );
+  if (!conversationResult.response.ok) return json(res, 502, { error: 'Could not load this conversation.' });
+  const conversation = Array.isArray(conversationResult.data) ? conversationResult.data[0] : null;
+  if (!conversation) return json(res, 404, { error: 'Conversation not found.' });
+  const agent = getAgent(conversation.agent_id);
+  if (!agent) return json(res, 409, { error: 'This conversation uses an unavailable agent.' });
+
+  const inserted = await supabaseRequest(cfg, token, '/agent_messages', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: [{ conversation_id: conversation.id, user_id: user.id, role: 'user', content: checked.value }]
+  });
+  if (!inserted.response.ok || !Array.isArray(inserted.data) || !inserted.data[0]) {
+    return json(res, 502, { error: 'Could not save your message.' });
+  }
+
+  const historyResult = await supabaseRequest(
+    cfg, token,
+    query('agent_messages', {
+      select: 'role,content',
+      conversation_id: 'eq.' + conversation.id,
+      user_id: 'eq.' + user.id,
+      order: 'created_at.desc',
+      limit: String(HISTORY_LIMIT)
+    })
+  );
+  if (!historyResult.response.ok) return json(res, 502, { error: 'Your message was saved, but conversation history could not be loaded.' });
+
+  const hold = quota(user.id);
+  if (!hold.allowed) {
+    res.setHeader('Retry-After', String(hold.retryAfter));
+    return json(res, 429, { error: 'You have reached the agent request limit. Please try again later.', saved: true });
+  }
+
+  try {
+    const messages = (Array.isArray(historyResult.data) ? historyResult.data : [])
+      .reverse()
+      .filter(item => item && (item.role === 'user' || item.role === 'assistant') && typeof item.content === 'string');
+    const reply = await generateReply(cfg, agent, messages);
+    const savedReply = await supabaseRequest(cfg, token, '/agent_messages', {
+      method: 'POST',
+      prefer: 'return=representation',
+      body: [{ conversation_id: conversation.id, user_id: user.id, role: 'assistant', content: reply }]
+    });
+    if (!savedReply.response.ok || !Array.isArray(savedReply.data) || !savedReply.data[0]) {
+      return json(res, 502, { error: 'The reply was generated but could not be saved. Your original message is safe.' });
+    }
+
+    const title = conversation.title === 'New conversation' ? makeTitle(checked.value) : conversation.title;
+    await supabaseRequest(cfg, token, query('agent_conversations', {
+      id: 'eq.' + conversation.id,
+      user_id: 'eq.' + user.id
+    }), {
+      method: 'PATCH',
+      body: { title, updated_at: new Date().toISOString() }
+    });
+    return json(res, 200, { message: savedReply.data[0] });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 502;
+    return json(res, status, { error: error.message || 'The agent could not respond. Please try again.', saved: true });
+  } finally {
+    hold.release();
+  }
+}
+
+async function deleteConversation(req, res, cfg, token, user, body) {
+  if (!validateUuid(body.conversationId)) return json(res, 400, { error: 'Invalid conversation ID.' });
+  const result = await supabaseRequest(
+    cfg, token,
+    query('agent_conversations', {
+      id: 'eq.' + body.conversationId,
+      user_id: 'eq.' + user.id
+    }),
+    { method: 'DELETE', prefer: 'return=minimal' }
+  );
+  if (!result.response.ok) return json(res, 502, { error: 'Could not delete this conversation.' });
+  return json(res, 200, { deleted: true });
+}
+
+module.exports = async function agentsHandler(req, res) {
+  applySecurityHeaders(req, res);
+  if (!originMatches(req)) return json(res, 403, { error: 'Cross-site agent requests are not allowed.' });
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (!['GET', 'POST'].includes(req.method)) return json(res, 405, { error: 'Use GET or POST.' });
+
+  const cfg = config();
+  if (!cfg) return json(res, 503, { error: 'Agent service is not configured.' });
+  const token = bearer(req);
+  if (!token) return json(res, 401, { error: 'Sign in to use Flush agents.' });
+
+  try {
+    const user = await verifyUser(cfg, token);
+    if (!user) return json(res, 401, { error: 'Your session is invalid or expired. Please sign in again.' });
+    if (req.method === 'GET') return await handleGet(req, res, cfg, token, user);
+
+    const rawLength = Number(req.headers?.['content-length']);
+    if (Number.isFinite(rawLength) && rawLength > MAX_BODY_BYTES) return json(res, 413, { error: 'Agent request is too large.' });
+    const body = parseBody(req);
+    if (!body) return json(res, 400, { error: 'Invalid agent request.' });
+    if (body.action === 'create') return await createConversation(req, res, cfg, token, user, body);
+    if (body.action === 'message') return await sendMessage(req, res, cfg, token, user, body);
+    if (body.action === 'delete') return await deleteConversation(req, res, cfg, token, user, body);
+    return json(res, 400, { error: 'Unsupported agent action.' });
+  } catch {
+    return json(res, 503, { error: 'The agent service is temporarily unavailable.' });
+  }
+};
