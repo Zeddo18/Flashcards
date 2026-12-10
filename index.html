@@ -2293,6 +2293,7 @@ $("agentHandoff").onclick = async () => {
     if (!user || user.id !== accountId) return;
     agentConversations.unshift(result.conversation);
     $("agentHandoffTarget").value = "";
+    setAgentBusy(false);
     await openAgentConversation(result.conversation.id);
   } catch (error) {
     if (user && user.id === accountId) {
