@@ -231,3 +231,16 @@ test('agent API exposes fixed roles, requires bearer auth, and persists owner-bo
   assert.match(client, /listAgentConversations/);
   assert.match(client, /sendAgentMessage/);
 });
+
+
+test('FC-012F handoff migration is additive and applies bounded context to existing RLS-protected conversations', () => {
+  const migration = read('supabase/migrations/202612110003_fc012f_agent_handoff.sql');
+  const checks = read('test/db/agent-security.sql');
+  assert.match(migration, /ALTER TABLE public\.agent_conversations/);
+  assert.match(migration, /ADD COLUMN handoff_context text/);
+  assert.match(migration, /char_length\(handoff_context\) <= 4000/);
+  assert.doesNotMatch(migration, /DROP TABLE|TRUNCATE TABLE|service_role|public\.profiles/i);
+  assert.match(workflow, /-f supabase\/migrations\/202612110003_fc012f_agent_handoff\.sql/);
+  assert.match(checks, /handoff_context/);
+  assert.match(checks, /handoff_context_check/);
+});
