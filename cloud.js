@@ -331,6 +331,11 @@
       ...(contextType && contextId ? { contextType, contextId } : {})
     });
   }
+  function generateAgentCards(conversationId, text, count) {
+    return agentRequest("POST", null, {
+      action: "generate_cards", conversationId, text, count
+    });
+  }
   function sendAgentMessage(conversationId, text, studyData) {
     return agentRequest("POST", null, {
       action: "message", conversationId, text,
