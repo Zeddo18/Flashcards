@@ -197,7 +197,7 @@ function validateProgressContext(value, agentId) {
     throw error;
   }
   return 'Snapshot generated at: ' + String(value.generatedAt || 'unknown') +
-    '\\n' + serialized;
+    '\n' + serialized;
 }
 
 async function loadStudyContext(cfg, token, user, contextType, contextId) {
@@ -364,6 +364,13 @@ async function sendMessage(req, res, cfg, token, user, body) {
       { error: error.message || 'Could not load the attached study source.' });
   }
 
+  // Validate client-supplied study statistics before any message write.
+  let progressContext;
+  try { progressContext = validateProgressContext(body.studyData, agent.id); }
+  catch (error) {
+    return json(res, Number.isInteger(error.status) ? error.status : 400, { error: error.message });
+  }
+
   // Reserve quota before any message write so rejected requests cannot fill the database.
   const hold = quota(user.id);
   if (!hold.allowed) {
@@ -398,9 +405,6 @@ async function sendMessage(req, res, cfg, token, user, body) {
     const messages = (Array.isArray(historyResult.data) ? historyResult.data : [])
       .reverse()
       .filter(item => item && (item.role === 'user' || item.role === 'assistant') && typeof item.content === 'string');
-    let progressContext;
-    try { progressContext = validateProgressContext(body.studyData, agent.id); }
-    catch (error) { return json(res, Number.isInteger(error.status) ? error.status : 400, { error: error.message }); }
     const reply = await generateReply(cfg, agent, messages, studyContext, progressContext);
     const savedReply = await supabaseRequest(cfg, token, '/agent_messages', {
       method: 'POST',
