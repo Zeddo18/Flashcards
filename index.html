@@ -1179,6 +1179,7 @@ button,select,input,textarea,label{touch-action:manipulation}
         </div>
         <div class="row tight"><button class="p" id="agentNewChat" type="button" style="width:100%">+ New conversation</button></div>
         <div class="field" id="agentSourceField" class="hide" style="margin-top:12px"><label for="agentSourceSelect">Study material (optional)</label><select id="agentSourceSelect"><option value="">No attached source</option></select><p class="agent-muted">Personal Tutor and Quiz Coach can use one saved note or deck as reference.</p></div>
+        <div class="field hide" id="agentProgressField" style="margin-top:12px"><label><input type="checkbox" id="agentShareProgress"> Include my study progress with messages</label><p class="agent-muted">Only a small summary of your reviews, streaks, due cards and deck progress is sent to Gemini. Leave unchecked to keep it private.</p></div>
         <div class="agent-history" id="agentHistory"><h3>Recent conversations</h3><p class="agent-muted">Sign in to load your conversations.</p></div>
       </aside>
       <section class="agent-chat" aria-label="Agent conversation">
@@ -1901,6 +1902,29 @@ function refreshAgentSourceOptions() {
   });
   if (Array.from(select.options).some(option => option.value === previous)) select.value = previous;
 }
+function buildAgentStudySnapshot() {
+  const analytics = window.FCStudyAnalytics;
+  const srs = window.FCSRS;
+  if (!analytics || !srs) throw new Error("Study progress is unavailable right now.");
+  const summary = analytics.getSummary(studyHistory || analytics.createHistory(), Date.now());
+  const deckList = Array.isArray(decks) ? decks : [];
+  let totalCards = 0, dueCards = 0, learnedCards = 0;
+  const dueDecks = deckList.slice(0, 30).map(deck => {
+    const cards = Array.isArray(deck.cards) ? deck.cards : [];
+    const due = srs.dueCount(deck, Date.now());
+    const learned = cards.filter(card => srs.isLearned(card)).length;
+    totalCards += cards.length; dueCards += due; learnedCards += learned;
+    return { name: String(deck.name || "Untitled").slice(0, 100), total: cards.length, due, learned };
+  });
+  return { generatedAt: new Date().toISOString(),
+    totals: { reviews: summary.reviews, ratings: summary.ratings, recallRate: summary.recallRate,
+      sessions: summary.sessions, sessionCards: summary.sessionCards, completedCards: summary.completedCards,
+      activeDays: summary.activeDays, currentStreak: summary.currentStreak, longestStreak: summary.longestStreak,
+      totalCards, dueCards, learnedCards },
+    weekly: summary.weekly.slice(-7).map(day => ({ date: day.date, label: day.label, reviews: day.reviews })),
+    decks: summary.decks.slice(0, 30).map(deck => ({ name: String(deck.deckName || "Untitled").slice(0, 100), reviews: deck.reviews, recallRate: deck.recallRate })),
+    dueDecks };
+}
 function renderAgentChoices() {
   document.querySelectorAll("[data-agent]").forEach(button => {
     button.classList.toggle("on", button.dataset.agent === activeAgentId);
@@ -2018,6 +2042,8 @@ async function openAgentConversation(conversationId) {
     $("agentChatSubtitle").textContent = meta.description +
       (result.conversation.context_type ? " · Using attached " + result.conversation.context_type : "");
     $("agentSourceField").classList.toggle("hide", !["personal_tutor", "quiz_coach"].includes(activeAgentId));
+    $("agentProgressField").classList.toggle("hide", !["study_planner", "progress_analyst"].includes(activeAgentId));
+    $("agentShareProgress").checked = false;
     refreshAgentSourceOptions();
     if (result.conversation.context_type && result.conversation.context_id) $("agentSourceSelect").value = result.conversation.context_type + ":" + result.conversation.context_id;
     $("agentCompose").classList.remove("hide");
@@ -2070,6 +2096,8 @@ document.querySelectorAll("[data-agent]").forEach(button => {
     $("agentChatSubtitle").textContent = AGENT_META[activeAgentId].description;
     const supportsSource = ["personal_tutor", "quiz_coach"].includes(activeAgentId);
     $("agentSourceField").classList.toggle("hide", !supportsSource);
+    $("agentProgressField").classList.toggle("hide", !["study_planner", "progress_analyst"].includes(activeAgentId));
+    $("agentShareProgress").checked = false;
     refreshAgentSourceOptions();
     if (!supportsSource) $("agentSourceSelect").value = "";
     $("agentMessages").classList.add("hide");
@@ -2096,7 +2124,9 @@ $("agentCompose").addEventListener("submit", async event => {
   $("agentInput").value = "";
   setAgentBusy(true);
   try {
-    await Cloud.sendAgentMessage(conversationId, text);
+    const shareProgress = ["study_planner", "progress_analyst"].includes(activeAgentId) && $("agentShareProgress").checked;
+    const studyData = shareProgress ? buildAgentStudySnapshot() : null;
+    await Cloud.sendAgentMessage(conversationId, text, studyData);
     if (!user || user.id !== accountId || activeAgentConversationId !== conversationId) return;
     const latest = await Cloud.getAgentConversation(conversationId);
     if (!user || user.id !== accountId || activeAgentConversationId !== conversationId) return;
