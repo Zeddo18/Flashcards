@@ -2031,12 +2031,20 @@ async function startAgentConversation() {
   if (!user || !activeAgentId || agentRequestBusy) return;
   setAgentBusy(true);
   try {
-    const result = await Cloud.createAgentConversation(activeAgentId, "New conversation");
+    const selectedSource = $("agentSourceSelect").value;
+    const sourceParts = selectedSource ? selectedSource.split(":") : [];
+    const contextType = sourceParts[0] || null;
+    const contextId = sourceParts[1] || null;
+    const result = await Cloud.createAgentConversation(activeAgentId, "New conversation", contextType, contextId);
     const conversation = result.conversation;
     agentConversations.unshift(conversation);
     activeAgentConversationId = conversation.id;
     $("agentChatTitle").textContent = AGENT_META[activeAgentId].name;
-    $("agentChatSubtitle").textContent = AGENT_META[activeAgentId].description;
+    $("agentChatSubtitle").textContent = AGENT_META[activeAgentId].description +
+      (conversation.context_type ? " · Using attached " + conversation.context_type : "");
+    $("agentSourceField").classList.toggle("hide", !["personal_tutor", "quiz_coach"].includes(activeAgentId));
+    refreshAgentSourceOptions();
+    if (conversation.context_type && conversation.context_id) $("agentSourceSelect").value = conversation.context_type + ":" + conversation.context_id;
     $("agentCompose").classList.remove("hide");
     $("agentLoginNotice").classList.add("hide");
     renderAgentMessages([]);
@@ -2056,6 +2064,8 @@ document.querySelectorAll("[data-agent]").forEach(button => {
     renderAgentChoices();
     $("agentChatTitle").textContent = AGENT_META[activeAgentId].name;
     $("agentChatSubtitle").textContent = AGENT_META[activeAgentId].description;
+    $("agentSourceField").classList.toggle("hide", !["personal_tutor", "quiz_coach"].includes(activeAgentId));
+    refreshAgentSourceOptions();
     $("agentMessages").classList.add("hide");
     $("agentWelcome").classList.remove("hide");
     $("agentWelcome").textContent = "Start a new conversation with " + AGENT_META[activeAgentId].name + ".";
