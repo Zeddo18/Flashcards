@@ -1869,6 +1869,242 @@ if (matchMedia("(pointer: coarse)").matches) {
   if (s) s.textContent = "PDF, Word, PowerPoint, Excel, and more";
 }
 
+
+/* ========== AI AGENT WORKSPACE ========== */
+const AGENT_META = {
+  deck_builder: { name: "Deck Builder", description: "Turns study material into clear flashcards." },
+  personal_tutor: { name: "Personal Tutor", description: "Explains difficult concepts step by step." },
+  quiz_coach: { name: "Quiz Coach", description: "Helps you practice and understand mistakes." },
+  study_planner: { name: "Study Planner", description: "Builds realistic revision plans." },
+  progress_analyst: { name: "Progress Analyst", description: "Finds learning trends and topics to revisit." }
+};
+let agentConversations = [], activeAgentId = null, activeAgentConversationId = null;
+let agentRequestBusy = false, agentViewGeneration = 0;
+
+function agentNode(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+function renderAgentChoices() {
+  document.querySelectorAll("[data-agent]").forEach(button => {
+    button.classList.toggle("on", button.dataset.agent === activeAgentId);
+  });
+}
+function renderAgentHistory() {
+  const host = $("agentHistory");
+  host.replaceChildren(agentNode("h3", "", "Recent conversations"));
+  if (!user) {
+    host.appendChild(agentNode("p", "agent-muted", "Sign in to load your conversations."));
+    return;
+  }
+  if (!agentConversations.length) {
+    host.appendChild(agentNode("p", "agent-muted", "No conversations yet."));
+    return;
+  }
+  agentConversations.forEach(conversation => {
+    const meta = AGENT_META[conversation.agent_id];
+    if (!meta) return;
+    const button = agentNode("button", "sm" + (conversation.id === activeAgentConversationId ? " on" : ""),
+      meta.name + " · " + conversation.title);
+    button.type = "button";
+    button.title = meta.name + " — " + conversation.title;
+    button.onclick = () => openAgentConversation(conversation.id);
+    host.appendChild(button);
+  });
+}
+function renderAgentMessages(messages) {
+  const host = $("agentMessages");
+  host.replaceChildren();
+  if (!messages.length) {
+    host.classList.add("hide");
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = "Start by asking a question. Your agent will keep this conversation for next time.";
+    return;
+  }
+  $("agentWelcome").classList.add("hide");
+  host.classList.remove("hide");
+  messages.forEach(message => {
+    const bubble = agentNode("div", "agent-message " + (message.role === "user" ? "user" : "assistant"));
+    bubble.appendChild(agentNode("small", "", message.role === "user" ? "You" : (AGENT_META[activeAgentId]?.name || "Flush Agent")));
+    bubble.appendChild(document.createTextNode(message.content));
+    host.appendChild(bubble);
+  });
+  host.scrollTop = host.scrollHeight;
+}
+function setAgentBusy(value) {
+  agentRequestBusy = value;
+  $("agentSend").disabled = value || !activeAgentConversationId;
+  $("agentNewChat").disabled = value || !user;
+  $("agentDeleteChat").disabled = value || !activeAgentConversationId;
+  $("agentInput").disabled = value || !activeAgentConversationId;
+  $("agentSend").textContent = value ? "Thinking…" : "Send";
+}
+function showAgentLoginState() {
+  $("agentLoginNotice").classList.toggle("hide", !!user);
+  $("agentCompose").classList.add("hide");
+  $("agentMessages").classList.add("hide");
+  $("agentWelcome").classList.toggle("hide", !!user);
+  $("agentDeleteChat").disabled = true;
+  $("agentNewChat").disabled = !user;
+  if (!user) {
+    activeAgentConversationId = null;
+    agentConversations = [];
+    $("agentChatTitle").textContent = "Choose an agent";
+    $("agentChatSubtitle").textContent = "Sign in to use your study assistants.";
+    $("agentWelcome").textContent = "Your study team will be ready when you sign in.";
+    renderAgentHistory();
+  }
+}
+async function loadAgentConversations() {
+  const generation = ++agentViewGeneration;
+  if (!user) { showAgentLoginState(); return; }
+  showAgentLoginState();
+  $("agentLoginNotice").classList.add("hide");
+  $("agentWelcome").classList.remove("hide");
+  $("agentWelcome").textContent = "Loading your conversations…";
+  try {
+    const result = await Cloud.listAgentConversations();
+    if (generation !== agentViewGeneration || !user) return;
+    agentConversations = result.conversations || [];
+    renderAgentHistory();
+    if (activeAgentConversationId && agentConversations.some(x => x.id === activeAgentConversationId)) {
+      await openAgentConversation(activeAgentConversationId);
+    } else {
+      activeAgentConversationId = null;
+      $("agentChatTitle").textContent = "Choose an agent";
+      $("agentChatSubtitle").textContent = "Select an agent and start a conversation.";
+      $("agentMessages").classList.add("hide");
+      $("agentWelcome").classList.remove("hide");
+      $("agentWelcome").textContent = "Choose an agent on the left, then start a new conversation.";
+      $("agentCompose").classList.add("hide");
+    }
+  } catch (error) {
+    if (generation !== agentViewGeneration) return;
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = error.message + " If this is a new setup, the agent database migration may not have been applied yet.";
+    renderAgentHistory();
+  }
+}
+async function openAgentConversation(conversationId) {
+  if (!user || agentRequestBusy) return;
+  const generation = ++agentViewGeneration;
+  activeAgentConversationId = conversationId;
+  renderAgentHistory();
+  try {
+    const result = await Cloud.getAgentConversation(conversationId);
+    if (generation !== agentViewGeneration || !user) return;
+    activeAgentConversationId = result.conversation.id;
+    activeAgentId = result.conversation.agent_id;
+    const meta = AGENT_META[activeAgentId];
+    if (!meta) throw new Error("This conversation uses an unsupported agent.");
+    renderAgentChoices();
+    $("agentChatTitle").textContent = meta.name;
+    $("agentChatSubtitle").textContent = meta.description;
+    $("agentCompose").classList.remove("hide");
+    $("agentLoginNotice").classList.add("hide");
+    $("agentDeleteChat").disabled = false;
+    renderAgentMessages(result.messages || []);
+    renderAgentHistory();
+  } catch (error) {
+    if (generation !== agentViewGeneration) return;
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = error.message;
+  }
+}
+async function startAgentConversation() {
+  if (!user || !activeAgentId || agentRequestBusy) return;
+  setAgentBusy(true);
+  try {
+    const result = await Cloud.createAgentConversation(activeAgentId, "New conversation");
+    const conversation = result.conversation;
+    agentConversations.unshift(conversation);
+    activeAgentConversationId = conversation.id;
+    $("agentChatTitle").textContent = AGENT_META[activeAgentId].name;
+    $("agentChatSubtitle").textContent = AGENT_META[activeAgentId].description;
+    $("agentCompose").classList.remove("hide");
+    $("agentLoginNotice").classList.add("hide");
+    renderAgentMessages([]);
+    renderAgentHistory();
+    $("agentInput").focus();
+  } catch (error) {
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = error.message;
+  } finally { setAgentBusy(false); }
+}
+document.querySelectorAll("[data-agent]").forEach(button => {
+  button.addEventListener("click", () => {
+    if (!user) { $("agentLoginNotice").classList.remove("hide"); return; }
+    activeAgentId = button.dataset.agent;
+    activeAgentConversationId = null;
+    agentViewGeneration++;
+    renderAgentChoices();
+    $("agentChatTitle").textContent = AGENT_META[activeAgentId].name;
+    $("agentChatSubtitle").textContent = AGENT_META[activeAgentId].description;
+    $("agentMessages").classList.add("hide");
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = "Start a new conversation with " + AGENT_META[activeAgentId].name + ".";
+    $("agentCompose").classList.add("hide");
+    $("agentDeleteChat").disabled = true;
+    $("agentNewChat").disabled = false;
+  });
+});
+$("agentNewChat").onclick = startAgentConversation;
+$("agentSignIn").onclick = openAuth;
+$("agentCompose").addEventListener("submit", async event => {
+  event.preventDefault();
+  const text = $("agentInput").value.trim();
+  if (!text || !activeAgentConversationId || agentRequestBusy) return;
+  const conversationId = activeAgentConversationId;
+  const accountId = user && user.id;
+  const existing = Array.from($("agentMessages").children).map(bubble => ({
+    role: bubble.classList.contains("user") ? "user" : "assistant",
+    content: bubble.lastChild?.textContent || ""
+  }));
+  renderAgentMessages([...existing, { role: "user", content: text }]);
+  $("agentInput").value = "";
+  setAgentBusy(true);
+  try {
+    await Cloud.sendAgentMessage(conversationId, text);
+    if (!user || user.id !== accountId || activeAgentConversationId !== conversationId) return;
+    const latest = await Cloud.getAgentConversation(conversationId);
+    if (!user || user.id !== accountId || activeAgentConversationId !== conversationId) return;
+    renderAgentMessages(latest.messages || []);
+    const item = agentConversations.find(x => x.id === conversationId);
+    if (item && latest.conversation) Object.assign(item, latest.conversation);
+    agentConversations.sort((a,b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    renderAgentHistory();
+  } catch (error) {
+    if (user && user.id === accountId && activeAgentConversationId === conversationId) {
+      $("agentWelcome").classList.remove("hide");
+      $("agentWelcome").textContent = error.message + " Your message may already be saved; check the conversation before retrying.";
+      $("agentInput").value = text;
+    }
+  } finally { setAgentBusy(false); }
+});
+$("agentDeleteChat").onclick = async () => {
+  if (!user || !activeAgentConversationId || agentRequestBusy) return;
+  if (!confirm("Delete this conversation and all its messages?")) return;
+  const id = activeAgentConversationId;
+  setAgentBusy(true);
+  try {
+    await Cloud.deleteAgentConversation(id);
+    agentConversations = agentConversations.filter(item => item.id !== id);
+    activeAgentConversationId = null;
+    renderAgentHistory();
+    $("agentChatTitle").textContent = "Choose an agent";
+    $("agentChatSubtitle").textContent = "Select an agent and start a conversation.";
+    $("agentCompose").classList.add("hide");
+    $("agentMessages").classList.add("hide");
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = "Conversation deleted.";
+  } catch (error) {
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = error.message;
+  } finally { setAgentBusy(false); }
+};
+
 function syncMode() {
   const isCards = $("mode").value === "flashcards";
   $("countField").classList.toggle("hide", !isCards);
@@ -2308,6 +2544,7 @@ Cloud.onAuth(u => {
   $("nDecks").textContent = decks.length;
   $("nNotes").textContent = notesLib.length;
   renderAuth();
+  if (!$("agentsView").classList.contains("hide")) loadAgentConversations();
   $("acctSyncState").textContent = user ? "Cloud sync not verified" : "Guest mode — saved on this device";
   $("syncNow").classList.toggle("hide", !user);
   $("uploadRecovery").classList.toggle("hide", !user);
