@@ -617,3 +617,159 @@ test('receiving agent gets bounded prior conversation context after an explicit 
     assert.match(r.payload.message.content, /mitochondria/);
   } finally { mock.restore(); }
 });
+
+
+test('Phase G full study journey: Deck Builder -> Tutor -> Quiz Coach -> Analyst -> Planner', async () => {
+  env();
+  const store = {
+    conversations: [],
+    messages: [],
+    notes: [{ id: CONVERSATION, user_id: USER_A, title: 'Cell Biology', md: 'Mitochondria produce ATP. The nucleus stores DNA. Ribosomes synthesize proteins.' }]
+  };
+  let nextId = 10;
+  const id = () => 'bbbbbbbb-1000-4000-8000-' + String(nextId++).padStart(12, '0');
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/notes?')) {
+      const q = new URL(url).searchParams;
+      return store.notes.filter(row => row.id === q.get('id')?.slice(3) && row.user_id === q.get('user_id')?.slice(3));
+    }
+    if (url.includes('/rest/v1/agent_conversations')) {
+      const q = new URL(url).searchParams;
+      if (options.method === 'POST') {
+        const row = JSON.parse(options.body)[0];
+        const created = { id: id(), created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...row };
+        store.conversations.push(created);
+        return [created];
+      }
+      const matching = store.conversations.filter(row =>
+        (!q.has('id') || row.id === q.get('id').slice(3)) &&
+        (!q.has('user_id') || row.user_id === q.get('user_id').slice(3))
+      );
+      if (options.method === 'PATCH') {
+        matching.forEach(row => Object.assign(row, JSON.parse(options.body)));
+        return { body: null };
+      }
+      return matching;
+    }
+    if (url.includes('/rest/v1/agent_messages')) {
+      const q = new URL(url).searchParams;
+      if (options.method === 'POST') {
+        const row = JSON.parse(options.body)[0];
+        const saved = { id: id(), created_at: new Date(Date.now() + store.messages.length).toISOString(), ...row };
+        store.messages.push(saved);
+        return options.headers?.prefer === 'return=minimal' ? { body: null } : [saved];
+      }
+      return store.messages.filter(row =>
+        row.conversation_id === q.get('conversation_id')?.slice(3) &&
+        row.user_id === q.get('user_id')?.slice(3)
+      ).sort((a,b) => a.created_at.localeCompare(b.created_at));
+    }
+    if (url.includes('generativelanguage.googleapis.com')) {
+      const payload = JSON.parse(options.body);
+      const prompt = payload.system_instruction.parts[0].text;
+      if (payload.generationConfig.responseMimeType === 'application/json') {
+        assert.match(prompt, /Deck Builder/);
+        assert.match(payload.contents[0].parts[0].text, /Cell Biology/);
+        return { candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [
+          { front: 'What do mitochondria produce?', back: 'ATP through cellular respiration.', topic: 'Organelles' },
+          { front: 'What does the nucleus store?', back: 'DNA.', topic: 'Cell structure' },
+          { front: 'What do ribosomes synthesize?', back: 'Proteins.', topic: 'Protein synthesis' }
+        ] }) }] } }] };
+      }
+      if (prompt.includes('Personal Tutor')) assert.match(prompt, /Cell Biology/);
+      if (prompt.includes('Quiz Coach')) assert.match(prompt, /USER-INITIATED HANDOFF SUMMARY/);
+      if (prompt.includes('Progress Analyst')) assert.match(prompt, /LEARNER STUDY SUMMARY/);
+      if (prompt.includes('Study Planner')) assert.match(prompt, /LEARNER STUDY SUMMARY/);
+      return { candidates: [{ content: { parts: [{ text: 'A grounded response for the current study step.' }] } }] };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  async function call(body) {
+    const r = response();
+    await handler(req('POST', { body }), r);
+    assert.ok(r.statusCode >= 200 && r.statusCode < 300, JSON.stringify(r.payload));
+    return r.payload;
+  }
+  try {
+    let created = await call({
+      action: 'create', agentId: 'deck_builder', title: 'Cell biology deck',
+      contextType: 'note', contextId: CONVERSATION
+    });
+    let current = created.conversation;
+    const draft = await call({
+      action: 'generate_cards', conversationId: current.id,
+      text: 'Create three important biology cards', count: 3
+    });
+    assert.equal(draft.cards.length, 3);
+
+    const tutor = await call({ action: 'handoff', conversationId: current.id, targetAgentId: 'personal_tutor' });
+    current = tutor.conversation;
+    assert.equal(current.context_type, 'note');
+    await call({ action: 'message', conversationId: current.id, text: 'Explain the first concept simply.' });
+
+    const quiz = await call({ action: 'handoff', conversationId: current.id, targetAgentId: 'quiz_coach' });
+    current = quiz.conversation;
+    await call({ action: 'message', conversationId: current.id, text: 'Test me on that concept.' });
+
+    const analyst = await call({ action: 'handoff', conversationId: current.id, targetAgentId: 'progress_analyst' });
+    current = analyst.conversation;
+    await call({ action: 'message', conversationId: current.id, text: 'What should I improve?', studyData: SAMPLE_STUDY_DATA });
+
+    const planner = await call({ action: 'handoff', conversationId: current.id, targetAgentId: 'study_planner' });
+    current = planner.conversation;
+    await call({ action: 'message', conversationId: current.id, text: 'Make a 20-minute revision plan.', studyData: SAMPLE_STUDY_DATA });
+
+    assert.equal(store.conversations.length, 5);
+    assert.equal(store.conversations.every(row => row.user_id === USER_A), true);
+    assert.equal(store.messages.filter(row => row.role === 'assistant').length, 4);
+    assert.equal(store.messages.some(row => row.content.includes('A grounded response')), true);
+    assert.equal(store.conversations[0].context_type, 'note');
+    assert.equal(store.conversations[4].handoff_context.length > 0, true);
+  } finally { mock.restore(); }
+});
+
+test('Gemini rate limiting leaves the learner message saved and returns a retryable response', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'Tutor', context_type: null, context_id: null, handoff_context: null }];
+    }
+    if (url.endsWith('/rest/v1/agent_messages') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      return [{ id: 'saved-' + row.role, ...row }];
+    }
+    if (url.includes('/rest/v1/agent_messages?')) return [{ role: 'user', content: 'Explain this.' }];
+    if (url.includes('generativelanguage.googleapis.com')) return { status: 429, body: { error: 'rate limited' } };
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Explain this.'
+    } }), r);
+    assert.equal(r.statusCode, 429);
+    assert.equal(r.payload.saved, true);
+    assert.equal(mock.calls.filter(call => call.url.endsWith('/rest/v1/agent_messages') && call.options.method === 'POST').length, 1);
+  } finally { mock.restore(); }
+});
+
+test('a second account cannot retrieve another account conversation or its handoff history', async () => {
+  env();
+  const USER_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_B };
+    if (url.includes('/rest/v1/agent_conversations?')) return [];
+    throw new Error('No message or Gemini request should occur for another account.');
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'handoff', conversationId: CONVERSATION, targetAgentId: 'quiz_coach'
+    } }), r);
+    assert.equal(r.statusCode, 404);
+    assert.equal(mock.calls.some(call => call.url.includes('/rest/v1/agent_messages')), false);
+    assert.equal(mock.calls.some(call => call.url.includes('generativelanguage.googleapis.com')), false);
+  } finally { mock.restore(); }
+});
