@@ -93,7 +93,7 @@ BEGIN
 END $$;
 RESET ROLE;
 
-DO $
+DO $handoff$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
@@ -105,7 +105,7 @@ BEGIN
     WHERE conrelid='public.agent_conversations'::regclass
       AND conname LIKE '%handoff_context_check%'
   ) THEN RAISE EXCEPTION 'Agent handoff context size constraint missing'; END IF;
-END $;
+END $handoff$;
 
 \echo 'FC-012F bounded handoff context schema PASS.'
 \echo 'FC-012A synthetic agent conversation isolation PASS.'
