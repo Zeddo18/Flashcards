@@ -296,3 +296,101 @@ test('agent workspace offers saved notes and decks as optional tutor and quiz co
   assert.match(html, /refreshAgentSourceOptions/);
   assert.match(html, /createAgentConversation\(activeAgentId, "New conversation", contextType, contextId\)/);
 });
+
+
+const SAMPLE_STUDY_DATA = {
+  generatedAt: '2026-12-11T12:00:00.000Z',
+  totals: {
+    reviews: 12, ratings: [2, 1, 5, 4], recallRate: 83,
+    sessions: 3, sessionCards: 20, completedCards: 18, activeDays: 4,
+    currentStreak: 2, longestStreak: 3,
+    totalCards: 30, dueCards: 8, learnedCards: 10
+  },
+  weekly: [{ date: '2026-12-11', label: 'Fri', reviews: 4 }],
+  decks: [{ name: 'Biology', reviews: 8, recallRate: 75 }],
+  dueDecks: [{ name: 'Biology', total: 20, due: 5, learned: 6 }]
+};
+
+test('Study Planner receives only an explicitly supplied, bounded study summary', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'study_planner', title: 'Plan', context_type: null, context_id: null }];
+    }
+    if (url.endsWith('/rest/v1/agent_messages') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      return [{ id: 'message-' + row.role, ...row }];
+    }
+    if (url.includes('/rest/v1/agent_messages?')) return [{ role: 'user', content: 'Plan my week' }];
+    if (url.includes('generativelanguage.googleapis.com')) {
+      const payload = JSON.parse(options.body);
+      const prompt = payload.system_instruction.parts[0].text;
+      assert.match(prompt, /Study Planner/);
+      assert.match(prompt, /LEARNER STUDY SUMMARY/);
+      assert.match(prompt, /"dueCards":8/);
+      assert.match(prompt, /Biology/);
+      return { candidates: [{ content: { parts: [{ text: 'Review Biology first.' }] } }] };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Plan my week',
+      studyData: SAMPLE_STUDY_DATA
+    } }), r);
+    assert.equal(r.statusCode, 200);
+    assert.match(r.payload.message.content, /Biology/);
+  } finally { mock.restore(); }
+});
+
+test('Progress Analyst rejects malformed summaries before writing a user message', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'progress_analyst', title: 'Progress', context_type: null, context_id: null }];
+    }
+    throw new Error('No writes or AI requests should occur for invalid study data.');
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Analyze me',
+      studyData: { ...SAMPLE_STUDY_DATA, totals: { ...SAMPLE_STUDY_DATA.totals, dueCards: -1 } }
+    } }), r);
+    assert.equal(r.statusCode, 400);
+    assert.equal(mock.calls.some(call => call.url.endsWith('/rest/v1/agent_messages')), false);
+    assert.equal(mock.calls.some(call => call.url.includes('generativelanguage.googleapis.com')), false);
+  } finally { mock.restore(); }
+});
+
+test('study summaries cannot be supplied to other agent roles or with unexpected fields', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'Tutor', context_type: null, context_id: null }];
+    }
+    throw new Error('No writes or AI requests should occur for unsupported study summary.');
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Hello',
+      studyData: SAMPLE_STUDY_DATA
+    } }), r);
+    assert.equal(r.statusCode, 400);
+    assert.equal(mock.calls.some(call => call.url.endsWith('/rest/v1/agent_messages')), false);
+  } finally { mock.restore(); }
+});
+
+test('agent workspace requires explicit opt-in before sending study progress to Planner or Analyst', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="agentShareProgress"/);
+  assert.match(html, /Include my study progress with messages/);
+  assert.match(html, /const shareProgress = \["study_planner", "progress_analyst"\]/);
+  assert.match(html, /buildAgentStudySnapshot/);
+  assert.match(html, /Cloud\.sendAgentMessage\(conversationId, text, studyData\)/);
+});
