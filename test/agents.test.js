@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const handler = require('../api/agents');
 const { AGENTS, getAgent, validateMessage, validateUuid, makeTitle } = require('../lib/agents');
 
@@ -176,4 +178,20 @@ test('API rejects invalid methods and cross-origin browser requests', async () =
   const r2 = response();
   await handler(req('GET', { headers: { origin: 'https://evil.example' } }), r2);
   assert.equal(r2.statusCode, 403);
+});
+
+
+test('agent workspace is present, responsive, and renders model text without HTML injection', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /id="tabAgents"/);
+  assert.match(html, /id="agentsView"/);
+  for (const id of ['deck_builder','personal_tutor','quiz_coach','study_planner','progress_analyst']) {
+    assert.ok(html.includes('data-agent="' + id + '"'));
+  }
+  assert.match(html, /id="agentHistory"/);
+  assert.match(html, /id="agentCompose"/);
+  assert.match(html, /id="agentDeleteChat"/);
+  assert.match(html, /@media\\(max-width:760px\\)[\\s\\S]*agent-layout/);
+  assert.match(html, /document\\.createTextNode\\(message\\.content\\)/);
+  assert.doesNotMatch(html, /innerHTML\\s*=\\s*[^;]*message\\.content/);
 });
