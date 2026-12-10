@@ -294,5 +294,5 @@ test('agent workspace offers saved notes and decks as optional tutor and quiz co
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /id="agentSourceSelect"/);
   assert.match(html, /refreshAgentSourceOptions/);
-  assert.match(html, /createAgentConversation\\(activeAgentId, "New conversation", contextType, contextId\\)/);
+  assert.match(html, /createAgentConversation\(activeAgentId, "New conversation", contextType, contextId\)/);
 });
