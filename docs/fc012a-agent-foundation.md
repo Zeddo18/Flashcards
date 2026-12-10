@@ -32,6 +32,8 @@ Every request requires a Supabase access token in Authorization: Bearer ... . Th
 
 ## Security limits
 
+- Conversation messages are sent to Google's Gemini API to generate responses; disclose this in the product privacy notice before enabling the feature for users.
+
 - Five fixed agent IDs and fixed server-owned system instructions; callers cannot submit system prompts or select arbitrary tools/models.
 - Messages capped at 8,000 characters; stored content capped at 12,000.
 - Conversation history passed to Gemini is capped to the latest 20 messages.
