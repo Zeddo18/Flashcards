@@ -579,3 +579,41 @@ test('agent workspace exposes an explicit handoff control and asks for confirmat
   assert.match(html, /handoffAgentConversation/);
   assert.match(html, /Create a new conversation with this agent using the recent messages as context/);
 });
+
+
+test('receiving agent gets bounded prior conversation context after an explicit handoff', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      if (options.method === 'PATCH') return { body: null };
+      return [{
+        id: CONVERSATION, agent_id: 'quiz_coach', title: 'From Personal Tutor: Biology',
+        context_type: null, context_id: null,
+        handoff_context: 'Learner: Explain mitochondria.\\nAgent: They produce ATP.'
+      }];
+    }
+    if (url.endsWith('/rest/v1/agent_messages') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      return [{ id: 'message-' + row.role, ...row }];
+    }
+    if (url.includes('/rest/v1/agent_messages?')) return [{ role: 'user', content: 'Quiz me on that.' }];
+    if (url.includes('generativelanguage.googleapis.com')) {
+      const payload = JSON.parse(options.body);
+      const system = payload.system_instruction.parts[0].text;
+      assert.match(system, /Quiz Coach/);
+      assert.match(system, /USER-INITIATED HANDOFF SUMMARY/);
+      assert.match(system, /They produce ATP/);
+      return { candidates: [{ content: { parts: [{ text: 'What molecule do mitochondria produce?' }] } }] };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Quiz me on that.'
+    } }), r);
+    assert.equal(r.statusCode, 200);
+    assert.match(r.payload.message.content, /mitochondria/);
+  } finally { mock.restore(); }
+});
