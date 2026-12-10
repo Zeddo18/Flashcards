@@ -1107,6 +1107,29 @@ details.menu>summary:hover{transform:translate(-1px,-1px);box-shadow:var(--sh);b
   .face{font-size:1rem}
 }
 button,select,input,textarea,label{touch-action:manipulation}
+
+.agent-layout{display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,1.8fr);gap:18px;align-items:start}
+.agent-sidebar,.agent-chat{background:var(--panel);border:3px solid var(--bd);border-radius:var(--r2);box-shadow:var(--sh-lg);padding:18px;min-width:0}
+.agent-list,.agent-history{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+.agent-choice{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;padding:12px}
+.agent-choice.on{background:var(--acc)}
+.agent-choice small,.agent-muted,.agent-privacy{color:var(--mut);font-size:.82rem;font-weight:500}
+.agent-history button{width:100%;justify-content:flex-start;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-history button.on{background:var(--panel2)}
+.agent-chat{display:flex;flex-direction:column;min-height:560px}
+.agent-chat-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:2px solid var(--bd)}
+.agent-messages{display:flex;flex-direction:column;gap:12px;flex:1;min-height:260px;max-height:55vh;overflow:auto;padding:16px 2px}
+.agent-message{max-width:min(88%,680px);padding:12px 14px;border:2px solid var(--bd);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:var(--sh-sm)}
+.agent-message.user{align-self:flex-end;background:var(--panel2)}
+.agent-message.assistant{align-self:flex-start;background:var(--panel)}
+.agent-message small{display:block;color:var(--mut);font-size:.72rem;font-weight:700;text-transform:uppercase;margin-bottom:5px}
+.agent-compose{display:flex;gap:10px;align-items:flex-end;border-top:2px solid var(--bd);padding-top:14px}
+.agent-compose textarea{min-height:54px;max-height:150px;flex:1}
+.agent-empty{display:grid;place-items:center;text-align:center;flex:1;min-height:280px;padding:24px;color:var(--mut)}
+.agent-empty strong{display:block;color:var(--fg);font-size:1.1rem;margin-bottom:6px}
+.agent-lock{padding:20px;border:2px dashed var(--bd);border-radius:var(--r);background:var(--panel2)}
+@media(max-width:760px){.agent-layout{grid-template-columns:1fr}.agent-chat{min-height:520px}.agent-messages{max-height:48vh}.agent-compose{align-items:stretch;flex-direction:column}.agent-compose button{width:100%}}
+
 </style>
 </head>
 
@@ -1133,9 +1156,46 @@ button,select,input,textarea,label{touch-action:manipulation}
     <button class="tab on" id="tabCreate">Create</button>
     <button class="tab" id="tabDecks">Decks (<span id="nDecks">0</span>)</button>
     <button class="tab" id="tabNotes">Notes (<span id="nNotes">0</span>)</button>
+    <button class="tab" id="tabAgents" type="button">AI Agents</button>
   </div>
 
   <div id="status"></div>
+
+
+  <div id="agentsView" class="hide">
+    <div class="row" style="justify-content:space-between;align-items:flex-end">
+      <div><h2>AI Agents</h2><p class="sub">Five study helpers. Pick one and start a conversation.</p></div>
+      <span class="agent-muted">Your conversations are private to your account.</span>
+    </div>
+    <div class="agent-layout">
+      <aside class="agent-sidebar" aria-label="Agent selection and conversation history">
+        <h3>Choose an agent</h3>
+        <div class="agent-list" id="agentChoices">
+          <button class="agent-choice" data-agent="deck_builder"><strong>Deck Builder</strong><small>Turn study material into flashcards</small></button>
+          <button class="agent-choice" data-agent="personal_tutor"><strong>Personal Tutor</strong><small>Understand difficult concepts</small></button>
+          <button class="agent-choice" data-agent="quiz_coach"><strong>Quiz Coach</strong><small>Practice and learn from mistakes</small></button>
+          <button class="agent-choice" data-agent="study_planner"><strong>Study Planner</strong><small>Plan realistic revision sessions</small></button>
+          <button class="agent-choice" data-agent="progress_analyst"><strong>Progress Analyst</strong><small>Understand your study progress</small></button>
+        </div>
+        <div class="row tight"><button class="p" id="agentNewChat" type="button" style="width:100%">+ New conversation</button></div>
+        <div class="agent-history" id="agentHistory"><h3>Recent conversations</h3><p class="agent-muted">Sign in to load your conversations.</p></div>
+      </aside>
+      <section class="agent-chat" aria-label="Agent conversation">
+        <div class="agent-chat-head">
+          <div><h3 id="agentChatTitle">Choose an agent</h3><p class="agent-muted" id="agentChatSubtitle">Your study assistant is ready.</p></div>
+          <button id="agentDeleteChat" class="danger sm" type="button" disabled>Delete chat</button>
+        </div>
+        <div class="agent-lock" id="agentLoginNotice"><strong>Sign in to use AI Agents</strong><p class="agent-muted">Your conversations are saved to your Flush account so you can return later.</p><button class="p" id="agentSignIn" type="button">Sign in</button></div>
+        <div class="agent-messages hide" id="agentMessages" aria-live="polite"></div>
+        <div class="agent-empty" id="agentWelcome">Choose an agent on the left, then start a new conversation.</div>
+        <form class="agent-compose hide" id="agentCompose">
+          <textarea id="agentInput" rows="2" maxlength="8000" placeholder="Ask a question..." aria-label="Message your agent"></textarea>
+          <button class="p" id="agentSend" type="submit">Send</button>
+        </form>
+        <p class="agent-privacy">AI replies are generated by Gemini. Do not send passwords or sensitive personal information. Agents cannot change saved study data in this version.</p>
+      </section>
+    </div>
+  </div>
 
   <!-- ========== CREATE ========== -->
   <div id="createView">
@@ -1780,18 +1840,21 @@ applyAccent(savedAccent);
 })();
 
 /* ========== views ========== */
-const VIEWS = ["create", "decks", "notesLib", "study", "edit", "quiz", "notes", "note"];
+const VIEWS = ["create", "decks", "notesLib", "study", "edit", "quiz", "notes", "note", "agents"];
 function show(name) {
   VIEWS.forEach(v => $(v + "View").classList.toggle("hide", v !== name));
   $("tabCreate").classList.toggle("on", name === "create" || name === "notes");
   $("tabDecks").classList.toggle("on", name === "decks" || name === "study" || name === "edit" || name === "quiz");
   $("tabNotes").classList.toggle("on", name === "notesLib" || name === "note");
+  $("tabAgents").classList.toggle("on", name === "agents");
+  if (name === "agents") loadAgentConversations();
   if (name === "decks") renderDecks();
   if (name === "notesLib") renderNotesLib();
 }
 $("tabCreate").onclick = () => { statusEl.textContent = ""; show("create"); };
 $("tabDecks").onclick  = () => { statusEl.textContent = ""; show("decks"); };
 $("tabNotes").onclick  = () => { statusEl.textContent = ""; show("notesLib"); };
+$("tabAgents").onclick = () => { statusEl.textContent = ""; show("agents"); };
 $("backDecks").onclick = () => show("decks");
 $("quizBack").onclick = () => {
   clearInterval(quizTimerInterval);
