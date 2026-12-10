@@ -2156,6 +2156,76 @@ document.querySelectorAll("[data-agent]").forEach(button => {
   });
 });
 $("agentNewChat").onclick = startAgentConversation;
+
+$("agentGenerateCards").onclick = async () => {
+  if (!user || activeAgentId !== "deck_builder" || !activeAgentConversationId || agentRequestBusy) return;
+  const selected = $("agentSourceSelect").value;
+  if (!selected) {
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = "Choose one of your saved notes or decks before generating flashcards.";
+    return;
+  }
+  const conversationId = activeAgentConversationId;
+  const accountId = user.id;
+  const prompt = $("agentInput").value.trim() || "Create a balanced set of flashcards from the attached study material.";
+  const count = Math.max(3, Math.min(30, Number.parseInt($("agentCardCount").value, 10) || 12));
+  const button = $("agentGenerateCards");
+  button.disabled = true; button.textContent = "Generating…";
+  try {
+    const result = await Cloud.generateAgentCards(conversationId, prompt, count);
+    if (!user || user.id !== accountId || activeAgentConversationId !== conversationId) return;
+    renderAgentDraft(result.cards || []);
+    $("agentDraftTitle").value = String(result.summary || "AI-generated deck").slice(0, 100);
+    $("agentDraftTitle").value = "AI-generated deck";
+    $("agentWelcome").classList.add("hide");
+    $("agentInput").value = "";
+    const latest = await Cloud.getAgentConversation(conversationId);
+    if (user && user.id === accountId && activeAgentConversationId === conversationId) {
+      renderAgentMessages(latest.messages || []);
+    }
+  } catch (error) {
+    if (user && user.id === accountId && activeAgentConversationId === conversationId) {
+      $("agentWelcome").classList.remove("hide");
+      $("agentWelcome").textContent = error.message;
+    }
+  } finally {
+    button.disabled = false; button.textContent = "Generate draft";
+  }
+};
+$("agentDiscardDraft").onclick = () => {
+  agentDraftCards = [];
+  $("agentDraftCards").replaceChildren();
+  $("agentDraftPanel").classList.add("hide");
+};
+$("agentSaveDraft").onclick = () => {
+  const title = $("agentDraftTitle").value.trim().slice(0, 100);
+  const cleaned = agentDraftCards.map(card => ({
+    front: String(card.front || "").trim(),
+    back: String(card.back || "").trim()
+  })).filter(card => card.front.length >= 8 && card.front.length <= 400 && card.back.length >= 2 && card.back.length <= 1200);
+  if (!title || cleaned.length < 3) {
+    $("agentWelcome").classList.remove("hide");
+    $("agentWelcome").textContent = "Give the deck a name and keep at least three valid question-and-answer cards.";
+    return;
+  }
+  const deck = {
+    id: Cloud.uuid(), name: title, cards: cleaned,
+    color: null, created: Date.now(), isPublic: false, slug: null
+  };
+  decks.unshift(deck);
+  if (!saveDecks()) {
+    decks.shift();
+    return;
+  }
+  pushDeck(deck);
+  agentDraftCards = [];
+  $("agentDraftCards").replaceChildren();
+  $("agentDraftPanel").classList.add("hide");
+  $("agentWelcome").classList.remove("hide");
+  $("agentWelcome").textContent = "Saved " + cleaned.length + " flashcards as “" + title + "”. You can edit the deck before studying.";
+  $("nDecks").textContent = decks.length;
+};
+
 $("agentSignIn").onclick = openAuth;
 $("agentCompose").addEventListener("submit", async event => {
   event.preventDefault();
