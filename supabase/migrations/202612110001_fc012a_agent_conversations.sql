@@ -12,6 +12,12 @@ CREATE TABLE public.agent_conversations (
   )),
   title text NOT NULL DEFAULT 'New conversation'
     CHECK (char_length(title) BETWEEN 1 AND 100),
+  context_type text CHECK (context_type IN ('note', 'deck')),
+  context_id uuid,
+  CONSTRAINT agent_conversations_context_pair_check CHECK (
+    (context_type IS NULL AND context_id IS NULL) OR
+    (context_type IS NOT NULL AND context_id IS NOT NULL)
+  ),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT agent_conversations_id_user_unique UNIQUE (id, user_id)
