@@ -93,4 +93,19 @@ BEGIN
 END $$;
 RESET ROLE;
 
-\echo 'FC-012A synthetic agent conversation isolation PASS.'
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='agent_conversations'
+      AND column_name='handoff_context'
+  ) THEN RAISE EXCEPTION 'Agent handoff context column missing'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.agent_conversations'::regclass
+      AND conname LIKE '%handoff_context_check%'
+  ) THEN RAISE EXCEPTION 'Agent handoff context size constraint missing'; END IF;
+END $;
+
+\\echo 'FC-012F bounded handoff context schema PASS.'
+\\echo 'FC-012A synthetic agent conversation isolation PASS.'
