@@ -101,7 +101,7 @@ async function verifyUser(cfg, token) {
   if (!result.response.ok || !result.data || typeof result.data.id !== 'string') return null;
   return result.data;
 }
-async function generateReply(cfg, agent, messages, studyContext = '') {
+async function generateReply(cfg, agent, messages, studyContext = '', progressContext = '') {
   const contents = messages.map(item => ({
     role: item.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: item.content }]
@@ -137,6 +137,69 @@ async function generateReply(cfg, agent, messages, studyContext = '') {
   }
   return text;
 }
+function validateProgressContext(value, agentId) {
+  if (value === undefined || value === null) return '';
+  if (!['study_planner', 'progress_analyst'].includes(agentId) || !isRecord(value)) {
+    const error = new Error('Study summaries are only supported by Study Planner and Progress Analyst.');
+    error.status = 400;
+    throw error;
+  }
+  let serialized;
+  try { serialized = JSON.stringify(value); } catch {
+    const error = new Error('Study summary is invalid.');
+    error.status = 400;
+    throw error;
+  }
+  if (Buffer.byteLength(serialized, 'utf8') > 5000) {
+    const error = new Error('Study summary is too large.');
+    error.status = 413;
+    throw error;
+  }
+  const allowed = ['generatedAt', 'totals', 'weekly', 'decks', 'dueDecks'];
+  if (Object.keys(value).some(key => !allowed.includes(key))) {
+    const error = new Error('Study summary contains unsupported fields.');
+    error.status = 400;
+    throw error;
+  }
+  const number = input => Number.isSafeInteger(input) && input >= 0;
+  const totals = value.totals;
+  if (!isRecord(totals) ||
+      !['reviews','sessions','sessionCards','completedCards','activeDays','dueCards','totalCards','learnedCards'].every(key => number(totals[key])) ||
+      !Array.isArray(totals.ratings) || totals.ratings.length !== 4 || !totals.ratings.every(number) ||
+      !(totals.recallRate === null || (number(totals.recallRate) && totals.recallRate <= 100)) ||
+      !number(totals.currentStreak) || !number(totals.longestStreak)) {
+    const error = new Error('Study summary totals are invalid.');
+    error.status = 400;
+    throw error;
+  }
+  if (!Array.isArray(value.weekly) || value.weekly.length > 7 ||
+      !value.weekly.every(day => isRecord(day) && typeof day.date === 'string' &&
+        /^\\d{4}-\\d{2}-\\d{2}$/.test(day.date) && typeof day.label === 'string' &&
+        day.label.length <= 3 && number(day.reviews))) {
+    const error = new Error('Weekly study activity is invalid.');
+    error.status = 400;
+    throw error;
+  }
+  if (!Array.isArray(value.decks) || value.decks.length > 30 ||
+      !value.decks.every(deck => isRecord(deck) && typeof deck.name === 'string' &&
+        deck.name.length <= 100 && number(deck.reviews) &&
+        (deck.recallRate === null || (number(deck.recallRate) && deck.recallRate <= 100)))) {
+    const error = new Error('Deck progress summaries are invalid.');
+    error.status = 400;
+    throw error;
+  }
+  if (!Array.isArray(value.dueDecks) || value.dueDecks.length > 30 ||
+      !value.dueDecks.every(deck => isRecord(deck) && typeof deck.name === 'string' &&
+        deck.name.length <= 100 && number(deck.total) && number(deck.due) &&
+        number(deck.learned) && deck.due <= deck.total && deck.learned <= deck.total)) {
+    const error = new Error('Due-card summaries are invalid.');
+    error.status = 400;
+    throw error;
+  }
+  return 'Snapshot generated at: ' + String(value.generatedAt || 'unknown') +
+    '\\n' + serialized;
+}
+
 async function loadStudyContext(cfg, token, user, contextType, contextId) {
   if (!contextType && !contextId) return '';
   if (!['note', 'deck'].includes(contextType) || !validateUuid(contextId)) {
@@ -335,7 +398,10 @@ async function sendMessage(req, res, cfg, token, user, body) {
     const messages = (Array.isArray(historyResult.data) ? historyResult.data : [])
       .reverse()
       .filter(item => item && (item.role === 'user' || item.role === 'assistant') && typeof item.content === 'string');
-    const reply = await generateReply(cfg, agent, messages, studyContext);
+    let progressContext;
+    try { progressContext = validateProgressContext(body.studyData, agent.id); }
+    catch (error) { return json(res, Number.isInteger(error.status) ? error.status : 400, { error: error.message }); }
+    const reply = await generateReply(cfg, agent, messages, studyContext, progressContext);
     const savedReply = await supabaseRequest(cfg, token, '/agent_messages', {
       method: 'POST',
       prefer: 'return=representation',
