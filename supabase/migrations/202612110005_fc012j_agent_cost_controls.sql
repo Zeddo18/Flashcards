@@ -208,7 +208,10 @@ RETURNS TABLE (
   month_requests bigint,
   month_input_tokens bigint,
   month_output_tokens bigint,
-  month_cost_usd_micros bigint
+  month_cost_usd_micros bigint,
+  ai_enabled boolean,
+  daily_budget_usd_micros bigint,
+  monthly_budget_usd_micros bigint
 )
 LANGUAGE sql
 STABLE
@@ -216,16 +219,19 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, auth
 AS $$
   SELECT
-    COUNT(*) FILTER (WHERE created_at >= date_trunc('day', now())),
-    COALESCE(SUM(input_tokens) FILTER (WHERE created_at >= date_trunc('day', now())), 0),
-    COALESCE(SUM(output_tokens) FILTER (WHERE created_at >= date_trunc('day', now())), 0),
-    COALESCE(SUM(cost_usd_micros) FILTER (WHERE created_at >= date_trunc('day', now())), 0),
-    COUNT(*) FILTER (WHERE created_at >= date_trunc('month', now())),
-    COALESCE(SUM(input_tokens) FILTER (WHERE created_at >= date_trunc('month', now())), 0),
-    COALESCE(SUM(output_tokens) FILTER (WHERE created_at >= date_trunc('month', now())), 0),
-    COALESCE(SUM(cost_usd_micros) FILTER (WHERE created_at >= date_trunc('month', now())), 0)
-  FROM public.agent_usage_events
-  WHERE user_id = auth.uid();
+    COUNT(*) FILTER (WHERE e.created_at >= date_trunc('day', now())),
+    COALESCE(SUM(e.input_tokens) FILTER (WHERE e.created_at >= date_trunc('day', now())), 0),
+    COALESCE(SUM(e.output_tokens) FILTER (WHERE e.created_at >= date_trunc('day', now())), 0),
+    COALESCE(SUM(e.cost_usd_micros) FILTER (WHERE e.created_at >= date_trunc('day', now())), 0),
+    COUNT(*) FILTER (WHERE e.created_at >= date_trunc('month', now())),
+    COALESCE(SUM(e.input_tokens) FILTER (WHERE e.created_at >= date_trunc('month', now())), 0),
+    COALESCE(SUM(e.output_tokens) FILTER (WHERE e.created_at >= date_trunc('month', now())), 0),
+    COALESCE(SUM(e.cost_usd_micros) FILTER (WHERE e.created_at >= date_trunc('month', now())), 0),
+    c.enabled, c.daily_budget_usd_micros, c.monthly_budget_usd_micros
+  FROM public.agent_ai_controls c
+  LEFT JOIN public.agent_usage_events e ON e.user_id = auth.uid()
+  WHERE c.singleton = true
+  GROUP BY c.enabled, c.daily_budget_usd_micros, c.monthly_budget_usd_micros;
 $$;
 
 REVOKE ALL ON FUNCTION public.record_agent_usage(text,text,text,integer,integer,integer) FROM PUBLIC, anon;
