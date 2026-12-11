@@ -32,7 +32,14 @@ function mockFetch(routes) {
   const calls = [];
   global.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), options });
-    let result = await routes(String(url), options, calls);
+    let result;
+    try {
+      result = await routes(String(url), options, calls);
+    } catch (error) {
+      if (String(url).endsWith('/rpc/consume_agent_request')) result = [{ allowed: true, retry_after: 0 }];
+      else if (String(url).endsWith('/rpc/release_agent_request')) result = {};
+      else throw error;
+    }
     if (result === null && String(url).endsWith('/rpc/consume_agent_request')) {
       result = [{ allowed: true, retry_after: 0 }];
     }
