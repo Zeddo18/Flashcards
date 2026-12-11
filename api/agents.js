@@ -613,7 +613,9 @@ async function generateCardsForConversation(res, cfg, token, user, body) {
     return json(res, 200, { cards, summary });
   } catch (error) {
     return json(res, Number.isInteger(error.status) ? error.status : 502, { error: error.message || 'Could not generate flashcards.' });
-  } finally { hold.release(); }
+  } finally {
+    await releaseAgentRequest(cfg, token);
+  }
 }
 
 async function deleteConversation(req, res, cfg, token, user, body) {
