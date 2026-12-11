@@ -218,7 +218,7 @@ test('tutor conversation can attach only a saved note owned by the signed-in use
   const mock = mockFetch(async (url, options) => {
     if (url.endsWith('/auth/v1/user')) return { id: USER_A };
     if (url.includes('/rest/v1/notes?')) {
-      assert.match(url, /user_id=eq\./);
+      assert.ok(url.includes('user_id=eq.'));
       return [{ id: CONVERSATION }];
     }
     if (url.endsWith('/rest/v1/agent_conversations')) {
@@ -407,7 +407,7 @@ test('Deck Builder creates a deterministic free local draft from an owner-verifi
       return [{ id: CONVERSATION, agent_id: 'deck_builder', title: 'New conversation', context_type: 'note', context_id: CONVERSATION }];
     }
     if (url.includes('/rest/v1/notes?')) {
-      assert.match(url, /user_id=eq\\./);
+      assert.ok(url.includes('user_id=eq.'));
       return [{ id: CONVERSATION, title: 'Cell Biology', md: 'Mitochondria produce ATP. The nucleus stores genetic material. Ribosomes synthesize proteins.' }];
     }
     if (url.endsWith('/rest/v1/agent_messages')) return { body: null };
