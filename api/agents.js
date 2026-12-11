@@ -7,7 +7,6 @@ const { originMatches, applySecurityHeaders } = require('../lib/notes-security')
 
 const MAX_BODY_BYTES = 12_000;
 const HISTORY_LIMIT = 20;
-const GEMINI_MODEL = 'gemini-2.5-flash-lite';
 
 
 function json(res, status, payload) {
@@ -228,31 +227,7 @@ function generateReply(agent, messages, studyContext = '', progressContext = '',
   }
   return { text, usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, costUsdMicros: 0 };
 }
-async function recordAgentUsage(cfg, token, agentId, requestKind, usage) {
-  const result = await supabaseRequest(cfg, token, '/rpc/record_agent_usage', {
-    method: 'POST',
-    body: {
-      p_agent_id: agentId,
-      p_request_kind: requestKind,
-      p_model: GEMINI_MODEL,
-      p_input_tokens: usage.inputTokens,
-      p_output_tokens: usage.outputTokens,
-      p_total_tokens: usage.totalTokens
-    }
-  });
-  if (!result.response.ok) {
-    const error = new Error('The AI response was generated, but usage could not be recorded. Please retry later.');
-    error.status = 503;
-    throw error;
-  }
-  const row = Array.isArray(result.data) ? result.data[0] : result.data;
-  if (!row || !Number.isSafeInteger(row.cost_usd_micros) || row.cost_usd_micros < 0) {
-    const error = new Error('The AI usage ledger returned an invalid cost record.');
-    error.status = 503;
-    throw error;
-  }
-  return row;
-}
+
 function validateProgressContext(value, agentId) {
   if (value === undefined || value === null) return '';
   if (!['study_planner', 'progress_analyst'].includes(agentId) || !isRecord(value)) {
@@ -552,7 +527,7 @@ async function sendMessage(req, res, cfg, token, user, body) {
       method: 'PATCH',
       body: { title, updated_at: new Date().toISOString() }
     });
-    return json(res, 200, { message: savedReply.data[0], usage: { mode: 'local', inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 } });
+    return json(res, 200, { message: savedReply.data[0], usage: { mode: 'local', paidApiCostUsd: 0 } });
   } catch (error) {
     const status = Number.isInteger(error.status) ? error.status : 502;
     return json(res, status, { error: error.message || 'The agent could not respond. Please try again.', saved: true });
@@ -697,7 +672,7 @@ async function generateCardsForConversation(res, cfg, token, user, body) {
     await supabaseRequest(cfg, token, query('agent_conversations', {
       id: 'eq.' + conversation.id, user_id: 'eq.' + user.id
     }), { method: 'PATCH', body: { title: conversation.title === 'New conversation' ? makeTitle(prompt.value) : conversation.title, updated_at: new Date().toISOString() } });
-    return json(res, 200, { cards, summary, usage: { mode: 'local', inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 } });
+    return json(res, 200, { cards, summary, usage: { mode: 'local', paidApiCostUsd: 0 } });
   } catch (error) {
     return json(res, Number.isInteger(error.status) ? error.status : 502, { error: error.message || 'Could not generate flashcards.' });
   } finally {
