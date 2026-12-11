@@ -76,5 +76,9 @@ BEGIN
   IF v_allowed THEN RAISE EXCEPTION 'Emergency stop did not block AI requests'; END IF;
 END $$;
 RESET ROLE;
+UPDATE public.agent_ai_controls
+SET enabled = true, daily_budget_usd_micros = 1000000,
+    monthly_budget_usd_micros = 10000000, updated_at = now()
+WHERE singleton = true;
 
 \echo 'FC-012J usage cost, account budget, private reporting, and emergency stop PASS.'
