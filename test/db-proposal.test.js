@@ -266,3 +266,18 @@ test('FC-012I distributed rate-limit migration uses private storage and authenti
   assert.match(checks, /Thirty-first hourly request should be denied/);
   assert.match(checks, /Account B should have an independent quota/);
 });
+
+
+test('FC-012J cost-control migration is included in the synthetic database workflow', () => {
+  const migration = read('supabase/migrations/202612110005_fc012j_agent_cost_controls.sql');
+  const checks = read('test/db/agent-cost-controls.sql');
+  assert.match(workflow, /202612110005_fc012j_agent_cost_controls\.sql/);
+  assert.match(workflow, /agent-cost-controls\.sql/);
+  assert.match(migration, /record_agent_usage/);
+  assert.match(migration, /get_my_agent_usage/);
+  assert.match(migration, /daily_budget_usd_micros/);
+  assert.match(migration, /monthly_budget_usd_micros/);
+  assert.match(migration, /enabled boolean NOT NULL DEFAULT true/);
+  assert.match(checks, /Emergency stop did not block AI requests/);
+  assert.match(checks, /Account B should have an independent budget/);
+});
