@@ -275,9 +275,11 @@ test('FC-012J cost-control migration is included in the synthetic database workf
   assert.match(workflow, /agent-cost-controls\.sql/);
   assert.match(migration, /record_agent_usage/);
   assert.match(migration, /get_my_agent_usage/);
-  assert.match(migration, /daily_budget_usd_micros/);
-  assert.match(migration, /monthly_budget_usd_micros/);
+  assert.match(migration, /daily_budget_usd_micros bigint NOT NULL DEFAULT 0/);
+  assert.match(migration, /monthly_budget_usd_micros bigint NOT NULL DEFAULT 0/);
   assert.match(migration, /enabled boolean NOT NULL DEFAULT true/);
+  assert.match(migration, /IF v_controls\.daily_budget_usd_micros > 0/);
+  assert.match(migration, /IF v_controls\.monthly_budget_usd_micros > 0/);
   assert.match(checks, /Emergency stop did not block AI requests/);
   assert.match(checks, /Account B should have an independent budget/);
 });
