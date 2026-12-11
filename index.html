@@ -2077,9 +2077,10 @@ async function loadAgentUsage() {
     const u = result.usage;
     const usd = value => "$" + (Number(value || 0) / 1000000).toFixed(4);
     $("agentUsageText").textContent =
-      "Today: " + usd(u.today_cost_usd_micros) + " estimated · " +
-      Number(u.today_requests || 0) + " requests · This month: " +
-      usd(u.month_cost_usd_micros) + " estimated of " +
+      "Today budget: " + usd(u.today_cost_usd_micros) + " / " +
+      usd(u.daily_budget_usd_micros) + " · " +
+      Number(u.today_requests || 0) + " requests · Month: " +
+      usd(u.month_cost_usd_micros) + " / " +
       usd(u.monthly_budget_usd_micros) + " account budget" +
       (u.ai_enabled ? "" : " · AI temporarily disabled");
   } catch (error) {
