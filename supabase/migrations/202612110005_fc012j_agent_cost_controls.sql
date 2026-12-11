@@ -6,8 +6,8 @@ BEGIN;
 CREATE TABLE public.agent_ai_controls (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
   enabled boolean NOT NULL DEFAULT true,
-  daily_budget_usd_micros bigint NOT NULL DEFAULT 1000000 CHECK (daily_budget_usd_micros >= 0),
-  monthly_budget_usd_micros bigint NOT NULL DEFAULT 10000000 CHECK (monthly_budget_usd_micros >= 0),
+  daily_budget_usd_micros bigint NOT NULL DEFAULT 0 CHECK (daily_budget_usd_micros >= 0),
+  monthly_budget_usd_micros bigint NOT NULL DEFAULT 0 CHECK (monthly_budget_usd_micros >= 0),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO public.agent_ai_controls(singleton, enabled, daily_budget_usd_micros, monthly_budget_usd_micros)
@@ -93,13 +93,13 @@ BEGIN
   FROM public.agent_usage_events
   WHERE user_id = v_user AND created_at >= date_trunc('month', v_now);
 
-  IF v_controls.daily_budget_usd_micros IS NOT NULL
+  IF v_controls.daily_budget_usd_micros > 0
      AND v_day_cost >= v_controls.daily_budget_usd_micros THEN
     RETURN QUERY SELECT false,
       GREATEST(1, CEIL(EXTRACT(EPOCH FROM (date_trunc('day', v_now) + interval '1 day' - v_now)))::integer);
     RETURN;
   END IF;
-  IF v_controls.monthly_budget_usd_micros IS NOT NULL
+  IF v_controls.monthly_budget_usd_micros > 0
      AND v_month_cost >= v_controls.monthly_budget_usd_micros THEN
     RETURN QUERY SELECT false,
       GREATEST(1, CEIL(EXTRACT(EPOCH FROM (date_trunc('month', v_now) + interval '1 month' - v_now)))::integer);
