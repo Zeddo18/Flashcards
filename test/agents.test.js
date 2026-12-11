@@ -667,7 +667,7 @@ test('Phase G full study journey: Deck Builder -> Tutor -> Quiz Coach -> Analyst
     }
     if (url.includes('generativelanguage.googleapis.com')) {
       const payload = JSON.parse(options.body);
-      const prompt = payload.system_instruction.parts[0].text;
+      const prompt = payload.system_instruction?.parts?.[0]?.text || payload.contents?.[0]?.parts?.[0]?.text || '';
       if (payload.generationConfig.responseMimeType === 'application/json') {
         assert.match(prompt, /Create 3 high-quality flashcards/);
         assert.match(prompt, /Cell Biology/);
