@@ -281,3 +281,15 @@ test('FC-012J cost-control migration is included in the synthetic database workf
   assert.match(checks, /Emergency stop did not block AI requests/);
   assert.match(checks, /Account B should have an independent budget/);
 });
+
+
+test('FC-012K free local agent mode has no outbound Gemini provider calls or paid API key dependency', () => {
+  const api = read('api/agents.js');
+  const html = read('index.html');
+  assert.doesNotMatch(api, /generativelanguage\.googleapis\.com|GEMINI_API_KEY|recordAgentUsage/);
+  assert.match(api, /function generateLocalReply/);
+  assert.match(api, /function generateDeckCards\(source/);
+  assert.match(api, /paidApiCostUsd: 0/);
+  assert.match(html, /Free local mode/);
+  assert.match(html, /\\$0 paid AI API usage/);
+});
