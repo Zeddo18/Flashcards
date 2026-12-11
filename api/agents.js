@@ -64,15 +64,20 @@ async function reserveAgentRequest(cfg, token) {
 }
 
 async function releaseAgentRequest(cfg, token) {
-  const result = await supabaseRequest(cfg, token, '/rpc/release_agent_request', {
-    method: 'POST',
-    body: {}
-  });
-  if (!result.response.ok) {
-    // Reservation expires automatically after two minutes if release cannot reach Supabase.
+  try {
+    const result = await supabaseRequest(cfg, token, '/rpc/release_agent_request', {
+      method: 'POST',
+      body: {}
+    });
+    if (!result.response.ok) {
+      // Reservation expires automatically after two minutes if release cannot reach Supabase.
+      return false;
+    }
+    return true;
+  } catch {
+    // Do not mask a completed AI response; the database reservation has a bounded expiry.
     return false;
   }
-  return true;
 }
 
 async function requestJson(url, options = {}) {
