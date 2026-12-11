@@ -293,5 +293,5 @@ test('FC-012K free local agent mode has no outbound Gemini provider calls or pai
   assert.match(api, /function generateDeckCards\(source/);
   assert.match(api, /paidApiCostUsd: 0/);
   assert.match(html, /Free local mode/);
-  assert.match(html, /\\$0 paid AI API usage/);
+  assert.match(html, /\$0 paid AI API usage/);
 });
