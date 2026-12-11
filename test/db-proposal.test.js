@@ -195,3 +195,103 @@ test('FC-010D synthetic fixture and regressions prove signup trigger and profile
   assert.ok(setup >= 0 && setup < apply && apply < verify);
 });
 
+
+
+test('FC-012A agent migration uses owner-scoped RLS and a composite owner foreign key', () => {
+  const migration = read('supabase/migrations/202612110001_fc012a_agent_conversations.sql');
+  const checks = read('test/db/agent-security.sql');
+  assert.match(migration, /CREATE TABLE public\.agent_conversations/);
+  assert.match(migration, /CREATE TABLE public\.agent_messages/);
+  assert.match(migration, /context_type text CHECK/);
+  assert.match(migration, /agent_conversations_context_pair_check/);
+  assert.match(migration, /FOREIGN KEY \(conversation_id, user_id\)[\s\S]*REFERENCES public\.agent_conversations \(id, user_id\)/);
+  assert.match(migration, /ENABLE ROW LEVEL SECURITY/g);
+  assert.match(migration, /REVOKE ALL PRIVILEGES[\s\S]*FROM PUBLIC, anon, authenticated/);
+  assert.match(migration, /CREATE POLICY "read own agent conversations"[\s\S]*auth\.uid\(\)/);
+  assert.match(migration, /CREATE POLICY "read own agent messages"[\s\S]*auth\.uid\(\)/);
+  assert.doesNotMatch(migration, /service_role|DROP TABLE|TRUNCATE TABLE|public\.profiles/i);
+  assert.match(workflow, /-f supabase\/migrations\/202612110001_fc012a_agent_conversations\.sql/);
+  assert.match(workflow, /-f test\/db\/agent-security\.sql/);
+  assert.match(checks, /A created B conversation/);
+  assert.match(checks, /B saw A agent conversations or messages/);
+});
+
+test('agent API exposes fixed roles, requires bearer auth, and persists owner-bound conversations', () => {
+  const api = read('api/agents.js');
+  const registry = read('lib/agents.js');
+  const client = read('cloud.js');
+  assert.match(api, /auth\/v1\/user/);
+  assert.match(api, /authorization: 'Bearer ' \+ token/);
+  assert.match(api, /\/rest\/v1/);
+  assert.match(api, /getAgent\(conversation\.agent_id\)/);
+  assert.doesNotMatch(api, /service_role|SUPABASE_SERVICE_ROLE_KEY/);
+  for (const id of ['deck_builder','personal_tutor','quiz_coach','study_planner','progress_analyst']) {
+    assert.ok(registry.includes(id));
+  }
+  assert.match(client, /listAgentConversations/);
+  assert.match(client, /sendAgentMessage/);
+});
+
+
+test('FC-012F handoff migration is additive and applies bounded context to existing RLS-protected conversations', () => {
+  const migration = read('supabase/migrations/202612110003_fc012f_agent_handoff.sql');
+  const checks = read('test/db/agent-security.sql');
+  assert.match(migration, /ALTER TABLE public\.agent_conversations/);
+  assert.match(migration, /ADD COLUMN handoff_context text/);
+  assert.match(migration, /char_length\(handoff_context\) <= 4000/);
+  assert.doesNotMatch(migration, /DROP TABLE|TRUNCATE TABLE|service_role|public\.profiles/i);
+  assert.match(workflow, /-f supabase\/migrations\/202612110003_fc012f_agent_handoff\.sql/);
+  assert.match(checks, /handoff_context/);
+  assert.match(checks, /handoff_context_check/);
+});
+
+
+test('FC-012I distributed rate-limit migration uses private storage and authenticated-only atomic RPCs', () => {
+  const migration = read('supabase/migrations/202612110004_fc012i_distributed_agent_limits.sql');
+  const checks = read('test/db/agent-rate-limits.sql');
+  const api = read('api/agents.js');
+  assert.match(migration, /CREATE TABLE public\.agent_rate_limits/);
+  assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(migration, /REVOKE ALL PRIVILEGES[\s\S]*FROM PUBLIC, anon, authenticated/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.consume_agent_request/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.release_agent_request/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.consume_agent_request\(\) TO authenticated/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.release_agent_request\(\) TO authenticated/);
+  assert.match(migration, /request_count < 30/);
+  assert.match(migration, /in_flight_expires_at/);
+  assert.doesNotMatch(migration, /GRANT .* TO anon|service_role/i);
+  assert.match(api, /rpc\/consume_agent_request/);
+  assert.match(api, /rpc\/release_agent_request/);
+  assert.doesNotMatch(api, /new Map\(\)|buckets =/);
+  assert.match(checks, /Thirty-first hourly request should be denied/);
+  assert.match(checks, /Account B should have an independent quota/);
+});
+
+
+test('FC-012J cost-control migration is included in the synthetic database workflow', () => {
+  const migration = read('supabase/migrations/202612110005_fc012j_agent_cost_controls.sql');
+  const checks = read('test/db/agent-cost-controls.sql');
+  assert.match(workflow, /202612110005_fc012j_agent_cost_controls\.sql/);
+  assert.match(workflow, /agent-cost-controls\.sql/);
+  assert.match(migration, /record_agent_usage/);
+  assert.match(migration, /get_my_agent_usage/);
+  assert.match(migration, /daily_budget_usd_micros bigint NOT NULL DEFAULT 0/);
+  assert.match(migration, /monthly_budget_usd_micros bigint NOT NULL DEFAULT 0/);
+  assert.match(migration, /enabled boolean NOT NULL DEFAULT true/);
+  assert.match(migration, /IF v_controls\.daily_budget_usd_micros > 0/);
+  assert.match(migration, /IF v_controls\.monthly_budget_usd_micros > 0/);
+  assert.match(checks, /Emergency stop did not block AI requests/);
+  assert.match(checks, /Account B should have an independent budget/);
+});
+
+
+test('FC-012K free local agent mode has no outbound Gemini provider calls or paid API key dependency', () => {
+  const api = read('api/agents.js');
+  const html = read('index.html');
+  assert.doesNotMatch(api, /generativelanguage\.googleapis\.com|GEMINI_API_KEY|recordAgentUsage/);
+  assert.match(api, /function generateLocalReply/);
+  assert.match(api, /function generateDeckCards\(source/);
+  assert.match(api, /paidApiCostUsd: 0/);
+  assert.match(html, /Free local mode/);
+  assert.match(html, /\$0 paid AI API usage/);
+});
