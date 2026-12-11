@@ -980,3 +980,54 @@ test('cost control migration keeps pricing, budget and emergency switch private'
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.get_my_agent_usage\(\) TO authenticated/);
   assert.match(migration, /REVOKE ALL PRIVILEGES ON TABLE public\.agent_ai_controls, public\.agent_model_pricing, public\.agent_usage_events/);
 });
+
+
+test('Deck Builder records token usage separately from the saved flashcard draft', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'deck_builder', title: 'Biology', context_type: 'note', context_id: CONVERSATION }];
+    }
+    if (url.includes('/rest/v1/notes?')) return [{ id: CONVERSATION, title: 'Biology', md: 'Mitochondria produce ATP. Nucleus stores DNA. Ribosomes synthesize proteins.' }];
+    if (url.endsWith('/rpc/record_agent_usage')) {
+      const args = JSON.parse(options.body);
+      assert.equal(args.p_agent_id, 'deck_builder');
+      assert.equal(args.p_request_kind, 'deck_generation');
+      assert.equal(args.p_input_tokens, 500);
+      assert.equal(args.p_output_tokens, 300);
+      return [{ cost_usd_micros: 170, pricing_tier: 'standard_paid' }];
+    }
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return {
+        candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [
+          { front: 'What do mitochondria produce?', back: 'ATP.' },
+          { front: 'What does the nucleus store?', back: 'DNA.' },
+          { front: 'What do ribosomes synthesize?', back: 'Proteins.' }
+        ] }) }] }],
+        usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 300, totalTokenCount: 800 }
+      };
+    }
+    if (url.endsWith('/rest/v1/agent_messages')) return { body: null };
+    if (url.includes('/rest/v1/agent_conversations?') && options.method === 'PATCH') return { body: null };
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'generate_cards', conversationId: CONVERSATION, text: 'Make cards', count: 3
+    } }), r);
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.payload.usage.estimatedCostUsd, 0.00017);
+    assert.equal(mock.calls.filter(call => call.url.endsWith('/rpc/record_agent_usage')).length, 1);
+  } finally { mock.restore(); }
+});
+
+test('AI Agents workspace displays private per-account cost and budget status', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const cloud = fs.readFileSync(path.join(__dirname, '..', 'cloud.js'), 'utf8');
+  assert.match(html, /id="agentUsagePanel"/);
+  assert.match(html, /Today budget:/);
+  assert.match(html, /loadAgentUsage/);
+  assert.match(cloud, /getAgentUsage/);
+});
