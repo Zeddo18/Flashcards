@@ -32,7 +32,13 @@ function mockFetch(routes) {
   const calls = [];
   global.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), options });
-    const result = await routes(String(url), options, calls);
+    let result = await routes(String(url), options, calls);
+    if (result === null && String(url).endsWith('/rpc/consume_agent_request')) {
+      result = [{ allowed: true, retry_after: 0 }];
+    }
+    if (result === null && String(url).endsWith('/rpc/release_agent_request')) {
+      result = {};
+    }
     if (result instanceof Response) return result;
     if (result && Object.prototype.hasOwnProperty.call(result, 'body')) {
       return Response.json(result.body, { status: result.status || 200 });
@@ -778,4 +784,81 @@ test('a second account cannot retrieve another account conversation or its hando
 test('agent API has a Vercel function duration compatible with its bounded Gemini timeout', () => {
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
   assert.equal(config.functions['api/agents.js'].maxDuration, 60);
+});
+
+
+test('shared rate limit rejects requests before message writes when the database denies quota', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'Tutor', context_type: null, context_id: null }];
+    }
+    if (url.endsWith('/rpc/consume_agent_request')) return [{ allowed: false, retry_after: 120 }];
+    throw new Error('A rejected request must not write messages or call Gemini.');
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Explain this.'
+    } }), r);
+    assert.equal(r.statusCode, 429);
+    assert.equal(r.headers['retry-after'], '120');
+    assert.equal(mock.calls.some(call => call.url.endsWith('/rest/v1/agent_messages')), false);
+    assert.equal(mock.calls.some(call => call.url.includes('generativelanguage.googleapis.com')), false);
+  } finally { mock.restore(); }
+});
+
+test('shared rate limit fails closed if Supabase reservation RPC is unavailable', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'Tutor', context_type: null, context_id: null }];
+    }
+    if (url.endsWith('/rpc/consume_agent_request')) return { status: 503, body: { message: 'database unavailable' } };
+    throw new Error('The AI request must fail closed before any message write.');
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Explain this.'
+    } }), r);
+    assert.equal(r.statusCode, 503);
+    assert.equal(mock.calls.some(call => call.url.endsWith('/rest/v1/agent_messages')), false);
+    assert.equal(mock.calls.some(call => call.url.includes('generativelanguage.googleapis.com')), false);
+  } finally { mock.restore(); }
+});
+
+test('AI request quota is reserved and released through authenticated Supabase RPCs', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      if (options.method === 'PATCH') return { body: null };
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'Tutor', context_type: null, context_id: null }];
+    }
+    if (url.endsWith('/rest/v1/agent_messages') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      return [{ id: 'saved-' + row.role, ...row }];
+    }
+    if (url.includes('/rest/v1/agent_messages?')) return [{ role: 'user', content: 'Explain this.' }];
+    if (url.endsWith('/rpc/consume_agent_request')) return [{ allowed: true, retry_after: 0 }];
+    if (url.endsWith('/rpc/release_agent_request')) return {};
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return { candidates: [{ content: { parts: [{ text: 'A clear explanation.' }] } }] };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Explain this.'
+    } }), r);
+    assert.equal(r.statusCode, 200);
+    assert.equal(mock.calls.filter(call => call.url.endsWith('/rpc/consume_agent_request')).length, 1);
+    assert.equal(mock.calls.filter(call => call.url.endsWith('/rpc/release_agent_request')).length, 1);
+    const reservation = mock.calls.find(call => call.url.endsWith('/rpc/consume_agent_request'));
+    assert.equal(reservation.options.headers.authorization, 'Bearer ' + TOKEN);
+  } finally { mock.restore(); }
 });
