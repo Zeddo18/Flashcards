@@ -2071,22 +2071,9 @@ function showAgentLoginState() {
   }
 }
 async function loadAgentUsage() {
-  if (!user) { $("agentUsageText").textContent = "Sign in to view your AI usage."; return; }
-  try {
-    const result = await Cloud.getAgentUsage();
-    const u = result.usage;
-    const usd = value => "$" + (Number(value || 0) / 1000000).toFixed(4);
-    $("agentUsageText").textContent =
-      "Today budget: " + usd(u.today_cost_usd_micros) + " / " +
-      usd(u.daily_budget_usd_micros) + " · " +
-      Number(u.today_requests || 0) + " requests · Month: " +
-      usd(u.month_cost_usd_micros) + " / " +
-      usd(u.monthly_budget_usd_micros) + " account budget" +
-      (u.ai_enabled ? "" : " · AI temporarily disabled");
-  } catch (error) {
-    $("agentUsageText").textContent = error.message || "Usage summary unavailable.";
-  }
+  $("agentUsageText").textContent = "Free local mode · $0 paid AI API usage. Study helpers run with built-in rules; request limits still apply.";
 }
+
 async function loadAgentConversations() {
   const generation = ++agentViewGeneration;
   if (!user) { showAgentLoginState(); return; }
