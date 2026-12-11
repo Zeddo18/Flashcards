@@ -100,3 +100,38 @@ The current workspace has a short Gemini notice, but a complete privacy notice a
 - Synthetic PostgreSQL tests verify the hourly ceiling, concurrency ceiling, slot release, account separation, and RPC permissions.
 - This is an account-level request quota, not a dollar-denominated spend cap. Provider-side budgets and alerts are still required.
 - The migration is additive and has not been applied to the live Supabase project.
+
+
+## FC-012J — AI usage accounting and cost controls
+
+- The agent API now uses the pinned \`gemini-2.5-flash-lite\` model ID so pricing is explicit rather than relying on a moving \`latest\` alias.
+- Successful chat and Deck Builder generations record Gemini's returned prompt, candidate/output and total token counts.
+- Usage events are append-only, account-scoped, and contain no message text, prompts, notes, deck content, email addresses or account identifiers beyond the owning user UUID.
+- The current Standard paid-tier estimate uses Google-published rates of USD $0.10 per million input tokens and USD $0.40 per million output tokens. Actual invoice cost can differ by tier, free quota, caching, model updates and provider billing.
+- Default per-account budget: USD $1.00 per UTC day and USD $10.00 per UTC calendar month. These values are stored in the private controls row and enforced by the shared reservation RPC before any Gemini call. Operator can adjust both values using the Supabase SQL editor.
+- Each signed-in user can see only their own daily/monthly token and estimated-cost summary through an authenticated RPC and the AI Agents workspace.
+- Global emergency stop: operator sets \`agent_ai_controls.enabled = false\` in the Supabase SQL editor. The reservation RPC then rejects new AI requests; no browser user can change this control.
+- Budget checks occur at request reservation. Up to two already-in-flight requests can complete after a budget threshold is crossed; the concurrency limit bounds this overshoot.
+- This tracks estimated Gemini token charges for the pinned text model. It is not a replacement for Google Cloud billing exports, provider budget alerts, or invoice reconciliation.
+- The cost-control migration has been tested only in disposable PostgreSQL and has not been applied to the live project.
+
+### Operator controls (after migration approval and application)
+
+Emergency stop:
+\`\`\`sql
+UPDATE public.agent_ai_controls SET enabled = false WHERE singleton = true;
+\`\`\`
+
+Re-enable after investigation:
+\`\`\`sql
+UPDATE public.agent_ai_controls SET enabled = true WHERE singleton = true;
+\`\`\`
+
+Adjust default per-account budgets (values are USD micro-units; 1,000,000 = USD $1):
+\`\`\`sql
+UPDATE public.agent_ai_controls
+SET daily_budget_usd_micros = 1000000,
+    monthly_budget_usd_micros = 10000000,
+    updated_at = now()
+WHERE singleton = true;
+\`\`\`
