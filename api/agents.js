@@ -7,11 +7,7 @@ const { originMatches, applySecurityHeaders } = require('../lib/notes-security')
 
 const MAX_BODY_BYTES = 12_000;
 const HISTORY_LIMIT = 20;
-const WINDOW_MS = 60 * 60 * 1000;
-const REQUESTS_PER_WINDOW = 30;
-const MAX_INFLIGHT_PER_USER = 2;
-const MAX_BUCKETS = 5000;
-const buckets = new Map();
+
 
 function json(res, status, payload) {
   return res.status(status).json(payload);
@@ -45,33 +41,40 @@ function parseBody(req) {
     return null;
   }
 }
-function quota(userId, now = Date.now()) {
-  let state = buckets.get(userId);
-  if (!state || now - state.started >= WINDOW_MS) {
-    if (!state && buckets.size >= MAX_BUCKETS) {
-      for (const [key, value] of buckets) {
-        if (now - value.started >= WINDOW_MS && value.inflight === 0) buckets.delete(key);
-      }
-      if (buckets.size >= MAX_BUCKETS) return { allowed: false, retryAfter: 60 };
-    }
-    state = { started: now, count: 0, inflight: 0 };
-    buckets.set(userId, state);
+async function reserveAgentRequest(cfg, token) {
+  const result = await supabaseRequest(cfg, token, '/rpc/consume_agent_request', {
+    method: 'POST',
+    body: {}
+  });
+  if (!result.response.ok) {
+    const error = new Error('Shared AI usage limits are temporarily unavailable. Please try again shortly.');
+    error.status = 503;
+    throw error;
   }
-  if (state.count >= REQUESTS_PER_WINDOW || state.inflight >= MAX_INFLIGHT_PER_USER) {
-    return { allowed: false, retryAfter: Math.max(1, Math.ceil((state.started + WINDOW_MS - now) / 1000)) };
+  const row = Array.isArray(result.data) ? result.data[0] : result.data;
+  if (!row || typeof row.allowed !== 'boolean') {
+    const error = new Error('Shared AI usage limits returned an invalid response.');
+    error.status = 503;
+    throw error;
   }
-  state.count++;
-  state.inflight++;
-  let released = false;
   return {
-    allowed: true,
-    release() {
-      if (released) return;
-      released = true;
-      state.inflight = Math.max(0, state.inflight - 1);
-    }
+    allowed: row.allowed,
+    retryAfter: Number.isInteger(row.retry_after) ? Math.max(1, row.retry_after) : 60
   };
 }
+
+async function releaseAgentRequest(cfg, token) {
+  const result = await supabaseRequest(cfg, token, '/rpc/release_agent_request', {
+    method: 'POST',
+    body: {}
+  });
+  if (!result.response.ok) {
+    // Reservation expires automatically after two minutes if release cannot reach Supabase.
+    return false;
+  }
+  return true;
+}
+
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
     ...options,
@@ -372,10 +375,15 @@ async function sendMessage(req, res, cfg, token, user, body) {
   }
 
   // Reserve quota before any message write so rejected requests cannot fill the database.
-  const hold = quota(user.id);
-  if (!hold.allowed) {
-    res.setHeader('Retry-After', String(hold.retryAfter));
-    return json(res, 429, { error: 'You have reached the agent request limit. Please try again later.' });
+  let reservation;
+  try {
+    reservation = await reserveAgentRequest(cfg, token);
+  } catch (error) {
+    return json(res, 503, { error: error.message });
+  }
+  if (!reservation.allowed) {
+    res.setHeader('Retry-After', String(reservation.retryAfter));
+    return json(res, 429, { error: 'You have reached the shared AI request or concurrency limit. Please try again later.' });
   }
 
   try {
@@ -428,7 +436,7 @@ async function sendMessage(req, res, cfg, token, user, body) {
     const status = Number.isInteger(error.status) ? error.status : 502;
     return json(res, status, { error: error.message || 'The agent could not respond. Please try again.', saved: true });
   } finally {
-    hold.release();
+    await releaseAgentRequest(cfg, token);
   }
 }
 
@@ -573,10 +581,15 @@ async function generateCardsForConversation(res, cfg, token, user, body) {
   try { source = await loadStudyContext(cfg, token, user, conversation.context_type, conversation.context_id); }
   catch (error) { return json(res, Number.isInteger(error.status) ? error.status : 502, { error: error.message }); }
 
-  const hold = quota(user.id);
-  if (!hold.allowed) {
-    res.setHeader('Retry-After', String(hold.retryAfter));
-    return json(res, 429, { error: 'You have reached the agent request limit. Please try again later.' });
+  let reservation;
+  try {
+    reservation = await reserveAgentRequest(cfg, token);
+  } catch (error) {
+    return json(res, 503, { error: error.message });
+  }
+  if (!reservation.allowed) {
+    res.setHeader('Retry-After', String(reservation.retryAfter));
+    return json(res, 429, { error: 'You have reached the shared AI request or concurrency limit. Please try again later.' });
   }
   try {
     const cards = await generateDeckCards(source, prompt.value, requested);
