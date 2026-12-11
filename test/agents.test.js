@@ -1000,11 +1000,17 @@ test('Deck Builder records token usage separately from the saved flashcard draft
     }
     if (url.includes('generativelanguage.googleapis.com')) {
       return {
-        candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [
-          { front: 'What do mitochondria produce?', back: 'ATP.' },
-          { front: 'What does the nucleus store?', back: 'DNA.' },
-          { front: 'What do ribosomes synthesize?', back: 'Proteins.' }
-        ] }) }] }],
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({ cards: [
+                { front: 'What do mitochondria produce?', back: 'ATP.' },
+                { front: 'What does the nucleus store?', back: 'DNA.' },
+                { front: 'What do ribosomes synthesize?', back: 'Proteins.' }
+              ] })
+            }]
+          }
+        }],
         usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 300, totalTokenCount: 800 }
       };
     }
