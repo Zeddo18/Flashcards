@@ -38,6 +38,7 @@ function mockFetch(routes) {
     } catch (error) {
       if (String(url).endsWith('/rpc/consume_agent_request')) result = [{ allowed: true, retry_after: 0 }];
       else if (String(url).endsWith('/rpc/release_agent_request')) result = {};
+      else if (String(url).endsWith('/rpc/record_agent_usage')) result = [{ cost_usd_micros: 1, pricing_tier: 'standard_paid' }];
       else throw error;
     }
     if (result === null && String(url).endsWith('/rpc/consume_agent_request')) {
@@ -45,6 +46,16 @@ function mockFetch(routes) {
     }
     if (result === null && String(url).endsWith('/rpc/release_agent_request')) {
       result = {};
+    }
+    if (result === null && String(url).endsWith('/rpc/record_agent_usage')) {
+      result = [{ cost_usd_micros: 1, pricing_tier: 'standard_paid' }];
+    }
+    if (String(url).includes('generativelanguage.googleapis.com') && result && !result.body &&
+        result.candidates && !result.usageMetadata) {
+      result.usageMetadata = { promptTokenCount: 100, candidatesTokenCount: 20, totalTokenCount: 120 };
+    }
+    if (String(url).includes('generativelanguage.googleapis.com') && result?.body?.candidates && !result.body.usageMetadata) {
+      result.body.usageMetadata = { promptTokenCount: 100, candidatesTokenCount: 20, totalTokenCount: 120 };
     }
     if (result instanceof Response) return result;
     if (result && Object.prototype.hasOwnProperty.call(result, 'body')) {
@@ -868,4 +879,104 @@ test('AI request quota is reserved and released through authenticated Supabase R
     const reservation = mock.calls.find(call => call.url.endsWith('/rpc/consume_agent_request'));
     assert.equal(reservation.options.headers.authorization, 'Bearer ' + TOKEN);
   } finally { mock.restore(); }
+});
+
+
+test('successful chat records Gemini token usage and returns an estimated cost', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      if (options.method === 'PATCH') return { body: null };
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'Tutor', context_type: null, context_id: null }];
+    }
+    if (url.endsWith('/rest/v1/agent_messages') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      return [{ id: 'saved-' + row.role, ...row }];
+    }
+    if (url.includes('/rest/v1/agent_messages?')) return [{ role: 'user', content: 'Explain cells.' }];
+    if (url.endsWith('/rpc/record_agent_usage')) {
+      const args = JSON.parse(options.body);
+      assert.equal(args.p_agent_id, 'personal_tutor');
+      assert.equal(args.p_request_kind, 'chat');
+      assert.equal(args.p_model, 'gemini-2.5-flash-lite');
+      assert.equal(args.p_input_tokens, 1000);
+      assert.equal(args.p_output_tokens, 200);
+      assert.equal(args.p_total_tokens, 1200);
+      return [{ cost_usd_micros: 180, pricing_tier: 'standard_paid' }];
+    }
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return { candidates: [{ content: { parts: [{ text: 'Cells are the basic unit of life.' }] } }],
+        usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 200, totalTokenCount: 1200 } };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Explain cells.'
+    } }), r);
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.payload.usage.inputTokens, 1000);
+    assert.equal(r.payload.usage.outputTokens, 200);
+    assert.equal(r.payload.usage.estimatedCostUsd, 0.00018);
+  } finally { mock.restore(); }
+});
+
+test('AI generation is blocked when the shared emergency switch or budget denies reservation', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.includes('/rest/v1/agent_conversations?')) {
+      return [{ id: CONVERSATION, agent_id: 'personal_tutor', title: 'Tutor', context_type: null, context_id: null }];
+    }
+    if (url.endsWith('/rpc/consume_agent_request')) return [{ allowed: false, retry_after: 300 }];
+    throw new Error('Emergency stop must block messages and Gemini before usage is incurred.');
+  });
+  try {
+    const r = response();
+    await handler(req('POST', { body: {
+      action: 'message', conversationId: CONVERSATION, text: 'Explain this.'
+    } }), r);
+    assert.equal(r.statusCode, 429);
+    assert.equal(r.headers['retry-after'], '300');
+    assert.equal(mock.calls.some(call => call.url.includes('generativelanguage.googleapis.com')), false);
+    assert.equal(mock.calls.some(call => call.url.endsWith('/rest/v1/agent_messages')), false);
+  } finally { mock.restore(); }
+});
+
+test('authenticated user can only read their own usage summary through the API', async () => {
+  env();
+  const mock = mockFetch(async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return { id: USER_A };
+    if (url.endsWith('/rpc/get_my_agent_usage')) {
+      assert.equal(options.method, 'POST');
+      return [{
+        today_requests: 2, today_input_tokens: 1000, today_output_tokens: 200,
+        today_cost_usd_micros: 180, month_requests: 8, month_input_tokens: 4000,
+        month_output_tokens: 800, month_cost_usd_micros: 720,
+        ai_enabled: true, daily_budget_usd_micros: 1000000, monthly_budget_usd_micros: 10000000
+      }];
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  try {
+    const r = response();
+    await handler(req('GET', { query: { usage: '1' } }), r);
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.payload.usage.today_cost_usd_micros, 180);
+    assert.equal(r.payload.usage.monthly_budget_usd_micros, 10000000);
+  } finally { mock.restore(); }
+});
+
+test('cost control migration keeps pricing, budget and emergency switch private', () => {
+  const migration = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/202612110005_fc012j_agent_cost_controls.sql'), 'utf8');
+  assert.match(migration, /CREATE TABLE public\.agent_ai_controls/);
+  assert.match(migration, /enabled boolean NOT NULL DEFAULT true/);
+  assert.match(migration, /daily_budget_usd_micros bigint NOT NULL DEFAULT 1000000/);
+  assert.match(migration, /monthly_budget_usd_micros bigint NOT NULL DEFAULT 10000000/);
+  assert.match(migration, /CREATE TABLE public\.agent_usage_events/);
+  assert.match(migration, /CREATE TABLE public\.agent_model_pricing/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.get_my_agent_usage\(\) TO authenticated/);
+  assert.match(migration, /REVOKE ALL PRIVILEGES ON TABLE public\.agent_ai_controls, public\.agent_model_pricing, public\.agent_usage_events/);
 });
