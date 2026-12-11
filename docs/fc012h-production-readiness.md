@@ -85,3 +85,18 @@ The current workspace has a short Gemini notice, but a complete privacy notice a
 - No Auth settings changed.
 - No live user records read or modified.
 - No production deployment or alias changed.
+
+
+## FC-012I — Shared AI request limits
+
+- Replaced per-Vercel-instance in-memory counters with atomic Supabase reservation RPCs.
+- Each authenticated account is limited to 30 AI generations per rolling one-hour window and two concurrent AI requests.
+- Both normal agent replies and Deck Builder generation reserve quota before any user-message write or Gemini call.
+- The rate-limit table has RLS enabled and no direct table privileges for public, anon, or authenticated roles.
+- Authenticated users can invoke only the two fixed RPCs. The RPC derives the account from auth.uid(); callers cannot supply another user ID or choose a higher quota.
+- The hourly counter is atomic across Vercel instances. In-flight reservations expire after two minutes if a function crashes before releasing; successful requests release their slot in a finally block.
+- If the limiter RPC is unavailable or returns malformed data, the API fails closed with 503 rather than bypassing the budget control.
+- A denied request returns 429 and Retry-After before writing a message or calling Gemini.
+- Synthetic PostgreSQL tests verify the hourly ceiling, concurrency ceiling, slot release, account separation, and RPC permissions.
+- This is an account-level request quota, not a dollar-denominated spend cap. Provider-side budgets and alerts are still required.
+- The migration is additive and has not been applied to the live Supabase project.
