@@ -31,8 +31,8 @@ BEGIN
   END IF;
 
   INSERT INTO public.agent_rate_limits
-    (user_id, window_started_at, request_count, in_flight, updated_at)
-  VALUES (v_user, v_now, 1, 1, v_now)
+    (user_id, window_started_at, request_count, in_flight, in_flight_expires_at, updated_at)
+  VALUES (v_user, v_now, 1, 1, v_now + interval '2 minutes', v_now)
   ON CONFLICT (user_id) DO UPDATE
     SET window_started_at = CASE
           WHEN public.agent_rate_limits.window_started_at <= v_now - interval '1 hour'
