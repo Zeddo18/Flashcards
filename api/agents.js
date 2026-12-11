@@ -7,6 +7,7 @@ const { originMatches, applySecurityHeaders } = require('../lib/notes-security')
 
 const MAX_BODY_BYTES = 12_000;
 const HISTORY_LIMIT = 20;
+const GEMINI_MODEL = 'gemini-2.5-flash-lite';
 
 
 function json(res, status, payload) {
@@ -115,7 +116,7 @@ async function generateReply(cfg, agent, messages, studyContext = '', progressCo
     parts: [{ text: item.content }]
   }));
   const result = await requestJson(
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent',
     {
       method: 'POST',
       headers: {
@@ -143,7 +144,47 @@ async function generateReply(cfg, agent, messages, studyContext = '', progressCo
     error.status = 502;
     throw error;
   }
-  return text;
+  const usage = result.data?.usageMetadata;
+  if (!usage || !Number.isSafeInteger(usage.promptTokenCount) ||
+      !Number.isSafeInteger(usage.candidatesTokenCount) ||
+      !Number.isSafeInteger(usage.totalTokenCount)) {
+    const error = new Error('The AI response did not include billable token usage metadata.');
+    error.status = 502;
+    throw error;
+  }
+  return {
+    text,
+    usage: {
+      inputTokens: usage.promptTokenCount,
+      outputTokens: usage.candidatesTokenCount,
+      totalTokens: usage.totalTokenCount
+    }
+  };
+}
+async function recordAgentUsage(cfg, token, agentId, requestKind, usage) {
+  const result = await supabaseRequest(cfg, token, '/rpc/record_agent_usage', {
+    method: 'POST',
+    body: {
+      p_agent_id: agentId,
+      p_request_kind: requestKind,
+      p_model: GEMINI_MODEL,
+      p_input_tokens: usage.inputTokens,
+      p_output_tokens: usage.outputTokens,
+      p_total_tokens: usage.totalTokens
+    }
+  });
+  if (!result.response.ok) {
+    const error = new Error('The AI response was generated, but usage could not be recorded. Please retry later.');
+    error.status = 503;
+    throw error;
+  }
+  const row = Array.isArray(result.data) ? result.data[0] : result.data;
+  if (!row || !Number.isSafeInteger(row.cost_usd_micros) || row.cost_usd_micros < 0) {
+    const error = new Error('The AI usage ledger returned an invalid cost record.');
+    error.status = 503;
+    throw error;
+  }
+  return row;
 }
 function validateProgressContext(value, agentId) {
   if (value === undefined || value === null) return '';
@@ -418,11 +459,12 @@ async function sendMessage(req, res, cfg, token, user, body) {
     const messages = (Array.isArray(historyResult.data) ? historyResult.data : [])
       .reverse()
       .filter(item => item && (item.role === 'user' || item.role === 'assistant') && typeof item.content === 'string');
-    const reply = await generateReply(cfg, agent, messages, studyContext, progressContext, conversation.handoff_context || '');
+    const generated = await generateReply(cfg, agent, messages, studyContext, progressContext, conversation.handoff_context || '');
+    const usage = await recordAgentUsage(cfg, token, agent.id, 'chat', generated.usage);
     const savedReply = await supabaseRequest(cfg, token, '/agent_messages', {
       method: 'POST',
       prefer: 'return=representation',
-      body: [{ conversation_id: conversation.id, user_id: user.id, role: 'assistant', content: reply }]
+      body: [{ conversation_id: conversation.id, user_id: user.id, role: 'assistant', content: generated.text }]
     });
     if (!savedReply.response.ok || !Array.isArray(savedReply.data) || !savedReply.data[0]) {
       return json(res, 502, { error: 'The reply was generated but could not be saved. Your original message is safe.' });
@@ -436,7 +478,7 @@ async function sendMessage(req, res, cfg, token, user, body) {
       method: 'PATCH',
       body: { title, updated_at: new Date().toISOString() }
     });
-    return json(res, 200, { message: savedReply.data[0] });
+    return json(res, 200, { message: savedReply.data[0], usage: { inputTokens: generated.usage.inputTokens, outputTokens: generated.usage.outputTokens, estimatedCostUsd: usage.cost_usd_micros / 1000000 } });
   } catch (error) {
     const status = Number.isInteger(error.status) ? error.status : 502;
     return json(res, status, { error: error.message || 'The agent could not respond. Please try again.', saved: true });
@@ -484,7 +526,7 @@ async function generateDeckCards(source, requestText, requested) {
     source
   ].join('\n\n');
   const result = await requestJson(
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent',
     {
       method: 'POST',
       headers: {
@@ -517,7 +559,22 @@ async function generateDeckCards(source, requestText, requested) {
     error.status = 422;
     throw error;
   }
-  return cards;
+  const usage = result.data?.usageMetadata;
+  if (!usage || !Number.isSafeInteger(usage.promptTokenCount) ||
+      !Number.isSafeInteger(usage.candidatesTokenCount) ||
+      !Number.isSafeInteger(usage.totalTokenCount)) {
+    const error = new Error('The AI response did not include billable token usage metadata.');
+    error.status = 502;
+    throw error;
+  }
+  return {
+    cards,
+    usage: {
+      inputTokens: usage.promptTokenCount,
+      outputTokens: usage.candidatesTokenCount,
+      totalTokens: usage.totalTokenCount
+    }
+  };
 }
 
 async function handoffConversation(res, cfg, token, user, body) {
@@ -597,7 +654,9 @@ async function generateCardsForConversation(res, cfg, token, user, body) {
     return json(res, 429, { error: 'You have reached the shared AI request or concurrency limit. Please try again later.' });
   }
   try {
-    const cards = await generateDeckCards(source, prompt.value, requested);
+    const generated = await generateDeckCards(source, prompt.value, requested);
+    const usage = await recordAgentUsage(cfg, token, 'deck_builder', 'deck_generation', generated.usage);
+    const cards = generated.cards;
     const savedUser = await supabaseRequest(cfg, token, '/agent_messages', {
       method: 'POST', prefer: 'return=minimal',
       body: [{ conversation_id: conversation.id, user_id: user.id, role: 'user', content: 'Generate flashcards: ' + prompt.value }]
@@ -615,7 +674,7 @@ async function generateCardsForConversation(res, cfg, token, user, body) {
     await supabaseRequest(cfg, token, query('agent_conversations', {
       id: 'eq.' + conversation.id, user_id: 'eq.' + user.id
     }), { method: 'PATCH', body: { title: conversation.title === 'New conversation' ? makeTitle(prompt.value) : conversation.title, updated_at: new Date().toISOString() } });
-    return json(res, 200, { cards, summary });
+    return json(res, 200, { cards, summary, usage: { inputTokens: generated.usage.inputTokens, outputTokens: generated.usage.outputTokens, estimatedCostUsd: usage.cost_usd_micros / 1000000 } });
   } catch (error) {
     return json(res, Number.isInteger(error.status) ? error.status : 502, { error: error.message || 'Could not generate flashcards.' });
   } finally {
