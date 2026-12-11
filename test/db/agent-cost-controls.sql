@@ -42,7 +42,7 @@ END $$;
 RESET ROLE;
 
 -- Zero means paid-provider spend is disabled; local-only requests remain available.
-DO $
+DO $$
 DECLARE v_daily bigint; v_monthly bigint;
 BEGIN
   SELECT daily_budget_usd_micros, monthly_budget_usd_micros INTO v_daily, v_monthly
@@ -50,7 +50,7 @@ BEGIN
   IF v_daily <> 0 OR v_monthly <> 0 THEN
     RAISE EXCEPTION 'Free local mode must default paid budgets to zero';
   END IF;
-END $;
+END $$;
 
 -- The operator-owned budget is deliberately tiny in this synthetic test.
 UPDATE public.agent_ai_controls SET daily_budget_usd_micros = 100 WHERE singleton = true;
