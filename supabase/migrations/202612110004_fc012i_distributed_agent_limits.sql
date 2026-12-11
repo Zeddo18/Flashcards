@@ -8,6 +8,7 @@ CREATE TABLE public.agent_rate_limits (
   window_started_at timestamptz NOT NULL,
   request_count integer NOT NULL DEFAULT 0 CHECK (request_count BETWEEN 0 AND 30),
   in_flight integer NOT NULL DEFAULT 0 CHECK (in_flight BETWEEN 0 AND 2),
+  in_flight_expires_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -39,12 +40,16 @@ BEGIN
         request_count = CASE
           WHEN public.agent_rate_limits.window_started_at <= v_now - interval '1 hour'
           THEN 1 ELSE public.agent_rate_limits.request_count + 1 END,
-        in_flight = public.agent_rate_limits.in_flight + 1,
+        in_flight = CASE
+          WHEN public.agent_rate_limits.in_flight_expires_at <= v_now THEN 1
+          ELSE public.agent_rate_limits.in_flight + 1 END,
+        in_flight_expires_at = v_now + interval '2 minutes',
         updated_at = v_now
     WHERE
       (public.agent_rate_limits.window_started_at <= v_now - interval '1 hour'
        OR public.agent_rate_limits.request_count < 30)
-      AND public.agent_rate_limits.in_flight < 2
+      AND (CASE WHEN public.agent_rate_limits.in_flight_expires_at <= v_now
+                THEN 0 ELSE public.agent_rate_limits.in_flight END) < 2
   RETURNING * INTO v_row;
 
   IF FOUND THEN
@@ -60,7 +65,7 @@ BEGIN
     RAISE EXCEPTION 'Could not reserve agent request capacity';
   END IF;
 
-  IF v_row.in_flight >= 2 THEN
+  IF v_row.in_flight_expires_at > v_now AND v_row.in_flight >= 2 THEN
     RETURN QUERY SELECT false, 5;
   ELSE
     RETURN QUERY SELECT false,
@@ -84,7 +89,8 @@ BEGIN
   END IF;
 
   UPDATE public.agent_rate_limits
-  SET in_flight = GREATEST(0, in_flight - 1),
+  SET in_flight = CASE WHEN in_flight_expires_at <= clock_timestamp() THEN 0
+                       ELSE GREATEST(0, in_flight - 1) END,
       updated_at = clock_timestamp()
   WHERE user_id = v_user;
 END;
