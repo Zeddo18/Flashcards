@@ -11,7 +11,7 @@ CREATE TABLE public.agent_ai_controls (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO public.agent_ai_controls(singleton, enabled, daily_budget_usd_micros, monthly_budget_usd_micros)
-VALUES (true, true, 1000000, 10000000)
+VALUES (true, true, 0, 0)
 ON CONFLICT (singleton) DO NOTHING;
 
 CREATE TABLE public.agent_model_pricing (
