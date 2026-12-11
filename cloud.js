@@ -322,6 +322,7 @@
     return payload;
   }
   function listAgentConversations() { return agentRequest("GET"); }
+  function getAgentUsage() { return agentRequest("GET", { usage: "1" }); }
   function getAgentConversation(conversationId) {
     return agentRequest("GET", { conversation_id: conversationId });
   }
