@@ -722,7 +722,7 @@ test('Phase G full study journey: Deck Builder -> Tutor -> Quiz Coach -> Analyst
 
     assert.equal(store.conversations.length, 5);
     assert.equal(store.conversations.every(row => row.user_id === USER_A), true);
-    assert.equal(store.messages.filter(row => row.role === 'assistant').length, 4);
+    assert.equal(store.messages.filter(row => row.role === 'assistant').length, 5);
     assert.equal(store.messages.some(row => row.content.includes('A grounded response')), true);
     assert.equal(store.conversations[0].context_type, 'note');
     assert.equal(store.conversations[4].handoff_context.length > 0, true);
