@@ -135,3 +135,49 @@ SET daily_budget_usd_micros = 1000000,
     updated_at = now()
 WHERE singleton = true;
 \`\`\`
+
+
+## FC-012J — AI cost accounting and controls
+
+- The agent API is pinned to \`gemini-2.5-flash-lite\`; it no longer uses the moving \`latest\` model alias.
+- Successful chat and Deck Builder generations record Gemini's returned prompt, candidate/output, and total token counts.
+- Usage events are append-only and account-scoped. They contain no message text, prompts, notes, deck content, or email addresses.
+- Estimated Standard paid-tier pricing is USD $0.10 per million input tokens and USD $0.40 per million output tokens, based on Google's published Gemini 2.5 Flash-Lite pricing. This is an estimate; free-tier eligibility, discounts, billing tier, caching and provider invoice adjustments can change actual charges.
+- Default per-account budget is USD $1.00 per UTC day and USD $10.00 per UTC calendar month. The shared reservation RPC checks the account's recorded usage before permitting another Gemini call.
+- Each signed-in user can see only their own token totals, estimated costs and budget through the AI Agents workspace.
+- Global emergency stop is controlled by the database operator: set \`agent_ai_controls.enabled = false\` in Supabase SQL editor. Authenticated app users cannot change the switch.
+- The budget check occurs before reservation; up to two already-in-flight requests can finish after a threshold is crossed.
+- This ledger tracks the pinned text model's estimated token cost. It is not a replacement for Google Cloud billing exports, provider-side alerts or invoice reconciliation.
+
+Operator emergency stop:
+\`\`\`sql
+UPDATE public.agent_ai_controls SET enabled = false WHERE singleton = true;
+\`\`\`
+
+Re-enable after investigating:
+\`\`\`sql
+UPDATE public.agent_ai_controls SET enabled = true WHERE singleton = true;
+\`\`\`
+
+Change default per-account budgets (USD micro-units; 1,000,000 = USD $1):
+\`\`\`sql
+UPDATE public.agent_ai_controls
+SET daily_budget_usd_micros = 1000000,
+    monthly_budget_usd_micros = 10000000,
+    updated_at = now()
+WHERE singleton = true;
+\`\`\`
+
+Administrative daily cost overview (run only in the trusted Supabase SQL editor):
+\`\`\`sql
+SELECT date_trunc('day', created_at) AS day_utc,
+       count(*) AS generations,
+       sum(input_tokens) AS input_tokens,
+       sum(output_tokens) AS output_tokens,
+       sum(cost_usd_micros) / 1000000.0 AS estimated_usd
+FROM public.agent_usage_events
+GROUP BY 1
+ORDER BY 1 DESC;
+\`\`\`
+
+The cost-control migration is additive and tested only in disposable PostgreSQL. It has not been applied to the live project.
