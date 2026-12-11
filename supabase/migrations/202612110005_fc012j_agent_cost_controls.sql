@@ -88,10 +88,10 @@ BEGIN
 
   SELECT COALESCE(SUM(cost_usd_micros), 0) INTO v_day_cost
   FROM public.agent_usage_events
-  WHERE created_at >= date_trunc('day', v_now);
+  WHERE user_id = v_user AND created_at >= date_trunc('day', v_now);
   SELECT COALESCE(SUM(cost_usd_micros), 0) INTO v_month_cost
   FROM public.agent_usage_events
-  WHERE created_at >= date_trunc('month', v_now);
+  WHERE user_id = v_user AND created_at >= date_trunc('month', v_now);
 
   IF v_controls.daily_budget_usd_micros IS NOT NULL
      AND v_day_cost >= v_controls.daily_budget_usd_micros THEN
