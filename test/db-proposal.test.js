@@ -244,3 +244,25 @@ test('FC-012F handoff migration is additive and applies bounded context to exist
   assert.match(checks, /handoff_context/);
   assert.match(checks, /handoff_context_check/);
 });
+
+
+test('FC-012I distributed rate-limit migration uses private storage and authenticated-only atomic RPCs', () => {
+  const migration = read('supabase/migrations/202612110004_fc012i_distributed_agent_limits.sql');
+  const checks = read('test/db/agent-rate-limits.sql');
+  const api = read('api/agents.js');
+  assert.match(migration, /CREATE TABLE public\.agent_rate_limits/);
+  assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(migration, /REVOKE ALL PRIVILEGES[\s\S]*FROM PUBLIC, anon, authenticated/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.consume_agent_request/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.release_agent_request/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.consume_agent_request\(\) TO authenticated/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.release_agent_request\(\) TO authenticated/);
+  assert.match(migration, /request_count < 30/);
+  assert.match(migration, /in_flight_expires_at/);
+  assert.doesNotMatch(migration, /GRANT .* TO anon|service_role/i);
+  assert.match(api, /rpc\/consume_agent_request/);
+  assert.match(api, /rpc\/release_agent_request/);
+  assert.doesNotMatch(api, /new Map\(\)|buckets =/);
+  assert.match(checks, /Thirty-first hourly request should be denied/);
+  assert.match(checks, /Account B should have an independent quota/);
+});
