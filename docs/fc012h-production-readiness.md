@@ -1,0 +1,87 @@
+# FC-012H — Production readiness and controlled rollout
+
+**Status:** Preflight completed; production activation is blocked pending explicit operator approval and configuration.
+
+## Plain-language status
+
+The AI agent code and synthetic CI are ready for a controlled staging test. The production feature is not yet enabled. No production environment variables, Supabase schema, Auth settings, or live data were changed during this phase.
+
+## Verified project mapping
+
+- Flush's checked-in supabase-config.js points to Supabase project ref csdnqwricljioxrcwmwj.
+- That project reports ACTIVE_HEALTHY and PostgreSQL 17.11.0.003 in ap-southeast-2.
+- The public app domain flushcard.vercel.app belongs to Vercel project flashcard.
+- The Vercel project has a production GEMINI_API_KEY entry. The inventory does not show SUPABASE_URL or SUPABASE_ANON_KEY for that project, and the selected preview branch has no environment variables configured.
+- Environment values were not decrypted or printed.
+
+## Required server-side environment
+
+For the agent API, configure these on the Vercel project that serves flushcard.vercel.app:
+
+| Variable | Required targets | Value source |
+|---|---|---|
+| SUPABASE_URL | Preview and Production | Existing public Supabase project URL from supabase-config.js |
+| SUPABASE_ANON_KEY | Preview and Production | Existing public anon/publishable key from supabase-config.js |
+| GEMINI_API_KEY | Preview and Production | Existing Gemini secret, stored as Sensitive |
+
+The Supabase URL and anon/publishable key are project identifiers/public client credentials; the Gemini API key is a secret. Never use a Supabase service-role or secret key for this API. Never put the Gemini key in browser code.
+
+Do not copy production Gemini credentials into Preview by default. Use a separately scoped/test key for Preview where possible, with an appropriate budget and quotas.
+
+## Runtime configuration
+
+The agent endpoint can wait up to 25 seconds for Gemini. vercel.json now sets api/agents.js to a 60-second maximum function duration, consistent with the existing notes endpoint configuration. Verify that the Vercel plan permits this duration before relying on it.
+
+## Database migrations
+
+The following new migrations are included in the PR and passed disposable PostgreSQL CI:
+
+1. 202612110001_fc012a_agent_conversations.sql — conversations, messages, RLS, owner-bound foreign key.
+2. 202612110003_fc012f_agent_handoff.sql — bounded handoff context.
+
+The Supabase project is reachable and reports healthy, but the connected database tooling returned a PostgreSQL password-authentication error when attempting read-only migration inventory and SQL checks. Therefore, the live migration status is UNVERIFIED. Do not assume either migration is applied or absent.
+
+Before any production push:
+1. Restore authorized read-only database inspection.
+2. Run supabase migration list --remote and reconcile migration history with the repository.
+3. Confirm the live project ref is csdnqwricljioxrcwmwj.
+4. Back up/confirm point-in-time recovery according to the project's plan.
+5. Review both migration files and apply through the approved migration workflow only.
+6. Verify tables, grants, RLS policies, foreign keys, and Data API exposure after application.
+
+Supabase now defaults new public tables to not being exposed to the Data API on newer projects. The migration explicitly grants only the needed authenticated privileges and enables RLS; verify that the project's Data API settings and grants allow the intended authenticated access. Do not broaden grants to anon.
+
+## Privacy and AI disclosure
+
+Before enabling the feature for real users, publish an AI-specific privacy notice that clearly states:
+- Agent conversation messages are sent to Google's Gemini API for response generation.
+- When a user attaches a note or deck, its bounded content is also sent to Gemini.
+- Study Planner and Progress Analyst send aggregate study statistics only when the user checks the opt-in control.
+- Users should not submit passwords, secrets, or sensitive personal data.
+- Explain retention/deletion handling for the app's stored conversation history and applicable third-party processing.
+
+The current workspace has a short Gemini notice, but a complete privacy notice and retention explanation still require product/legal review.
+
+## Operational blockers before release
+
+- Configure server-side environment variables on the correct Vercel project.
+- Use a separate, budget-limited Gemini key for Preview where possible.
+- Verify live Supabase migration state after resolving database tool authentication.
+- Replace instance-local in-memory request quotas with a shared/distributed limit before relying on them for production spend protection or abuse control.
+- Test sign-in, conversation persistence, note/deck source authorization, and two-account isolation against the intended Supabase project using synthetic accounts.
+- Confirm function duration support and test a slow Gemini response.
+- Complete product privacy review and an independent security review.
+
+## Changes made in this phase
+
+- Added a 60-second Vercel function duration for api/agents.js.
+- Added a regression test that keeps this timeout setting from being accidentally removed.
+- Added this production-readiness runbook.
+
+## Explicitly not done
+
+- No Supabase migrations applied to the live project.
+- No Vercel environment variables created, edited, decrypted, or deleted.
+- No Auth settings changed.
+- No live user records read or modified.
+- No production deployment or alias changed.
