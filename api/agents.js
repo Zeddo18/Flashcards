@@ -440,7 +440,7 @@ async function sendMessage(req, res, cfg, token, user, body) {
   }
   if (!reservation.allowed) {
     res.setHeader('Retry-After', String(reservation.retryAfter));
-    return json(res, 429, { error: 'You have reached the shared AI request or concurrency limit. Please try again later.' });
+    return json(res, 429, { error: 'AI is paused or your account usage/concurrency budget has been reached. Please try again later.' });
   }
 
   try {
