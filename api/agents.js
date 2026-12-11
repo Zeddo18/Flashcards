@@ -158,14 +158,6 @@ async function generateReply(cfg, token, agent, messages, studyContext = '', pro
     error.status = 502;
     throw error;
   }
-  const usage = result.data?.usageMetadata;
-  if (!usage || !Number.isSafeInteger(usage.promptTokenCount) ||
-      !Number.isSafeInteger(usage.candidatesTokenCount) ||
-      !Number.isSafeInteger(usage.totalTokenCount)) {
-    const error = new Error('The AI response did not include billable token usage metadata.');
-    error.status = 502;
-    throw error;
-  }
   return {
     text,
     usage: usageSummary,
