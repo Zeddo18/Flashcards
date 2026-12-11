@@ -299,6 +299,14 @@ function query(table, params) {
 }
 
 async function handleGet(req, res, cfg, token, user) {
+  if (req.query?.usage === '1') {
+    const result = await supabaseRequest(cfg, token, '/rpc/get_my_agent_usage', { method: 'POST', body: {} });
+    if (!result.response.ok) return json(res, 503, { error: 'AI usage reporting is temporarily unavailable.' });
+    const usage = Array.isArray(result.data) ? result.data[0] : result.data;
+    if (!usage) return json(res, 503, { error: 'AI usage reporting returned no data.' });
+    return json(res, 200, { usage });
+  }
+
   const conversationId = req.query?.conversation_id;
   if (conversationId !== undefined) {
     if (!validateUuid(conversationId)) return json(res, 400, { error: 'Invalid conversation ID.' });
