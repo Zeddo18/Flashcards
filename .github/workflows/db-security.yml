@@ -66,10 +66,6 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202612110004_fc012i_distributed_agent_limits.sql
       - name: Check shared agent rate limit atomicity and account isolation
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/agent-rate-limits.sql
-      - name: Apply FC-012I shared agent rate limits to disposable PostgreSQL only
-        run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202612110004_fc012i_distributed_agent_limits.sql
-      - name: Check shared agent rate limit atomicity and account isolation
-        run: psql -X -v ON_ERROR_STOP=1 -f test/db/agent-rate-limits.sql
       - name: Check persistent agent conversation account isolation
         run: psql -X -v ON_ERROR_STOP=1 -f test/db/agent-security.sql
       - name: Set up isolated synthetic profile/signup fixture
