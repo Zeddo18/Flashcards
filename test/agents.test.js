@@ -773,3 +773,9 @@ test('a second account cannot retrieve another account conversation or its hando
     assert.equal(mock.calls.some(call => call.url.includes('generativelanguage.googleapis.com')), false);
   } finally { mock.restore(); }
 });
+
+
+test('agent API has a Vercel function duration compatible with its bounded Gemini timeout', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  assert.equal(config.functions['api/agents.js'].maxDuration, 60);
+});
