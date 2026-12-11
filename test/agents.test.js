@@ -947,11 +947,11 @@ test('local Deck Builder creates cards without provider usage or API charges', a
   } finally { mock.restore(); }
 });
 
-test('AI Agents workspace displays private per-account cost and budget status', () => {
+test('AI Agents workspace clearly identifies the free local mode and zero paid API usage', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const cloud = fs.readFileSync(path.join(__dirname, '..', 'cloud.js'), 'utf8');
-  assert.match(html, /id="agentUsagePanel"/);
-  assert.match(html, /Today budget:/);
-  assert.match(html, /loadAgentUsage/);
-  assert.match(cloud, /getAgentUsage/);
+  const api = fs.readFileSync(path.join(__dirname, '..', 'api/agents.js'), 'utf8');
+  assert.match(html, /Free local mode/);
+  assert.match(html, /\$0 paid AI API usage/);
+  assert.match(html, /does not send your messages to a paid AI provider/);
+  assert.doesNotMatch(api, /generativelanguage\.googleapis\.com|GEMINI_API_KEY|recordAgentUsage/);
 });
