@@ -25,7 +25,7 @@ END $$;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 DO $$
-DECLARE v_allowed boolean;
+DECLARE v_allowed boolean; i integer;
 BEGIN
   SELECT allowed INTO v_allowed FROM public.consume_agent_request();
   IF NOT v_allowed THEN RAISE EXCEPTION 'First shared request should pass'; END IF;
