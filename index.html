@@ -2209,6 +2209,7 @@ $("agentGenerateCards").onclick = async () => {
   button.disabled = true; button.textContent = "Generating…";
   try {
     const result = await Cloud.generateAgentCards(conversationId, prompt, count);
+    if (user && user.id === accountId) loadAgentUsage();
     if (!user || user.id !== accountId || activeAgentConversationId !== conversationId) return;
     renderAgentDraft(result.cards || []);
     $("agentDraftTitle").value = "AI-generated deck";
@@ -2279,6 +2280,7 @@ $("agentCompose").addEventListener("submit", async event => {
     const shareProgress = ["study_planner", "progress_analyst"].includes(activeAgentId) && $("agentShareProgress").checked;
     const studyData = shareProgress ? buildAgentStudySnapshot() : null;
     await Cloud.sendAgentMessage(conversationId, text, studyData);
+    if (user && user.id === accountId) loadAgentUsage();
     if (!user || user.id !== accountId || activeAgentConversationId !== conversationId) return;
     const latest = await Cloud.getAgentConversation(conversationId);
     if (!user || user.id !== accountId || activeAgentConversationId !== conversationId) return;
