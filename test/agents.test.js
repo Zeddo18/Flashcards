@@ -419,7 +419,7 @@ test('Deck Builder creates a deterministic free local draft from an owner-verifi
     await handler(req('POST', { body: {
       action: 'generate_cards', conversationId: CONVERSATION, text: 'Make clear biology cards', count: 12
     } }), r);
-    assert.equal(r.statusCode, 200);
+    assert.equal(r.statusCode, 200, JSON.stringify(r.payload));
     assert.equal(r.payload.cards.length, 3);
     assert.ok(r.payload.cards.every(card => typeof card.front === 'string' && typeof card.back === 'string'));
     assert.equal(r.payload.usage.mode, 'local');
@@ -918,8 +918,8 @@ test('cost control migration keeps pricing, budget and emergency switch private'
   const migration = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/202612110005_fc012j_agent_cost_controls.sql'), 'utf8');
   assert.match(migration, /CREATE TABLE public\.agent_ai_controls/);
   assert.match(migration, /enabled boolean NOT NULL DEFAULT true/);
-  assert.match(migration, /daily_budget_usd_micros bigint NOT NULL DEFAULT 1000000/);
-  assert.match(migration, /monthly_budget_usd_micros bigint NOT NULL DEFAULT 10000000/);
+  assert.match(migration, /daily_budget_usd_micros bigint NOT NULL DEFAULT 0/);
+  assert.match(migration, /monthly_budget_usd_micros bigint NOT NULL DEFAULT 0/);
   assert.match(migration, /CREATE TABLE public\.agent_usage_events/);
   assert.match(migration, /CREATE TABLE public\.agent_model_pricing/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.get_my_agent_usage\(\) TO authenticated/);
