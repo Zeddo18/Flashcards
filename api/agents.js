@@ -15,7 +15,7 @@ function json(res, status, payload) {
 function config() {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_ANON_KEY;
-  return url && key && process.env.GEMINI_API_KEY
+  return url && key
     ? { url: url.replace(/\/+$/, ''), key }
     : null;
 }
